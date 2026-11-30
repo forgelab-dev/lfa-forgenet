@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.13.0...v0.14.0) (2026-11-30)
+
+
+### Fonctionnalités
+
+* **templates:** template PostgreSQL du Marketplace ([572c237](https://github.com/forgelab-dev/lfa-forgenet/commit/572c237612c8e7d0b173dca6a49e1e776a83f6fb)), closes [#112](https://github.com/forgelab-dev/lfa-forgenet/issues/112)
+
 ## [0.13.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.12.0...v0.13.0) (2026-11-24)
 
 
