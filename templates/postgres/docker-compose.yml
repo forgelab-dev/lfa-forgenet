@@ -1,0 +1,28 @@
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    # Depuis PostgreSQL 18, l'image range les données dans
+    # /var/lib/postgresql/18/docker : on monte le dossier parent, comme le
+    # demande l'image, pour qu'une future montée de version majeure
+    # (pg_upgrade) trouve l'ancienne et la nouvelle version sur le même volume.
+    volumes:
+      - data:/var/lib/postgresql
+    # Une base arrêtée brutalement doit rejouer son journal au redémarrage :
+    # on lui laisse le temps de s'arrêter proprement.
+    stop_grace_period: 1m
+    healthcheck:
+      # -h 127.0.0.1 force une connexion TCP : pendant l'initialisation, le
+      # serveur provisoire n'écoute que sur le socket local, et la base ne doit
+      # pas être dite saine avant d'être vraiment prête.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  data:
