@@ -1,0 +1,33 @@
+schema: 1
+name: PostgreSQL
+description: Base de données relationnelle, la plus répandue des bases libres.
+category: database
+version: "18.7"
+service: postgres
+license: PostgreSQL
+homepage: https://www.postgresql.org
+
+variables:
+  - name: POSTGRES_USER
+    label: Utilisateur créé à l'installation
+    help: Il possède la base créée à l'installation et en est le superutilisateur.
+    default: app
+    pattern: "^[a-z_][a-z0-9_]{0,62}$"
+  - name: POSTGRES_DB
+    label: Base créée à l'installation
+    default: app
+    pattern: "^[a-z_][a-z0-9_]{0,62}$"
+  - name: POSTGRES_PASSWORD
+    label: Mot de passe de l'utilisateur
+    secret: true
+    generate: 32
+
+ports:
+  - service: postgres
+    port: 5432
+    protocol: tcp
+    description: Connexions des applications reliées à la base
+
+volumes:
+  - name: data
+    description: Les fichiers de la base (toutes les données)
