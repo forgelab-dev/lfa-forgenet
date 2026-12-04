@@ -1,5 +1,7 @@
 # Templates du Marketplace
 
+**Français** · [English](README.en.md)
+
 Chaque dossier de `templates/` est une application que ForgeNet installe en
 un clic depuis son dashboard. Ce document décrit le format d'un template ; les
 raisons de chaque règle sont dans l'[ADR-0018](../docs/decisions/0018-format-des-templates-marketplace.md).
@@ -165,7 +167,7 @@ La vérification ne remplace pas l'essai réel, qui se fait en deux temps.
 
 **1. La stack seule, avec `docker compose`** (obligatoire). Donnez les
 variables comme ForgeNet le fait, dans l'environnement de la commande
-(ADR-0019) :
+([ADR-0019](../docs/decisions/0019-valeurs-des-installations-du-marketplace.md)) :
 
 ```bash
 cd templates/postgres
