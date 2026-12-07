@@ -1,6 +1,7 @@
 services:
   mysql:
     image: mysql:8.4.13.1
+    stop_grace_period: 1m
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}

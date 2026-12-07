@@ -20,7 +20,7 @@ variables:
     pattern: "^[a-zA-Z0-9_]{1,64}$"
   - name: MYSQL_USER
     label: Utilisateur applicatif
-    help: Compte distinct de root, créé avec les droits sur la base indiquée.
+    help: Compte applicatif distinct. Ne pas utiliser root, réservé au compte administrateur MySQL.
     default: app
     pattern: "^[a-zA-Z0-9_]{1,32}$"
   - name: MYSQL_PASSWORD
