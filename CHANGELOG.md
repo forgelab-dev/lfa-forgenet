@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.15.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.14.0...v0.15.0) (2026-12-07)
+
+
+### Fonctionnalités
+
+* **templates:** add MySQL marketplace template ([f777e7b](https://github.com/forgelab-dev/lfa-forgenet/commit/f777e7bd7bcc0089a3f6491f56c86700e841dc56))
+
+
+### Corrections
+
+* **templates:** clarify MySQL application user ([009e8e3](https://github.com/forgelab-dev/lfa-forgenet/commit/009e8e39306141082a3e4d73eba5f8ab6758a8b1))
+
 ## [0.14.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.13.0...v0.14.0) (2026-11-30)
 
 
