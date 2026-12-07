@@ -9,12 +9,14 @@ déploie MySQL 8.4 LTS avec un stockage persistant.
 |---|---|---|
 | `MYSQL_ROOT_PASSWORD` | Mot de passe du compte administrateur root | Généré automatiquement |
 | `MYSQL_DATABASE` | Base de données créée à l'installation | `app` |
-| `MYSQL_USER` | Compte distinct utilisé par les applications | `app` |
+| `MYSQL_USER` | Compte applicatif distinct de `root` (réservé à l'administration) | `app` |
 | `MYSQL_PASSWORD` | Mot de passe du compte applicatif | Généré automatiquement |
 
 Les deux mots de passe sont générés séparément. Le compte applicatif est créé
-avec les droits sur la base indiquée. Il ne doit pas être confondu avec le
-compte administrateur `root`.
+avec les droits sur la base indiquée. Il doit utiliser un nom distinct de
+`root`, qui est réservé au compte administrateur MySQL. L'image officielle
+MySQL refuse le nom `root` pour `MYSQL_USER` et empêche alors le démarrage
+du service.
 
 ## Connexion depuis une autre application
 
