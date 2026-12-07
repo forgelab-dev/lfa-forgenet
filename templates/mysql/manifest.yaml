@@ -1,0 +1,40 @@
+schema: 1
+name: MySQL
+description: Base de données relationnelle pour les applications et services.
+category: database
+version: "8.4.13.1"
+service: mysql
+license: GPL-2.0-only
+homepage: https://www.mysql.com
+
+variables:
+  - name: MYSQL_ROOT_PASSWORD
+    label: Mot de passe administrateur
+    help: Secret du compte root MySQL, généré automatiquement à l'installation.
+    secret: true
+    generate: 32
+  - name: MYSQL_DATABASE
+    label: Nom de la base de données
+    help: Base créée lors de la première initialisation.
+    default: app
+    pattern: "^[a-zA-Z0-9_]{1,64}$"
+  - name: MYSQL_USER
+    label: Utilisateur applicatif
+    help: Compte distinct de root, créé avec les droits sur la base indiquée.
+    default: app
+    pattern: "^[a-zA-Z0-9_]{1,32}$"
+  - name: MYSQL_PASSWORD
+    label: Mot de passe applicatif
+    help: Secret du compte utilisé par les applications, généré automatiquement.
+    secret: true
+    generate: 32
+
+ports:
+  - service: mysql
+    port: 3306
+    protocol: tcp
+    description: Connexions internes des applications à la base de données
+
+volumes:
+  - name: data
+    description: Fichiers de la base de données MySQL

@@ -1,0 +1,41 @@
+# MySQL
+
+MySQL est un système de gestion de base de données relationnelle. Ce template
+déploie MySQL 8.4 LTS avec un stockage persistant.
+
+## Variables
+
+| Variable | Description | Valeur initiale |
+|---|---|---|
+| `MYSQL_ROOT_PASSWORD` | Mot de passe du compte administrateur root | Généré automatiquement |
+| `MYSQL_DATABASE` | Base de données créée à l'installation | `app` |
+| `MYSQL_USER` | Compte distinct utilisé par les applications | `app` |
+| `MYSQL_PASSWORD` | Mot de passe du compte applicatif | Généré automatiquement |
+
+Les deux mots de passe sont générés séparément. Le compte applicatif est créé
+avec les droits sur la base indiquée. Il ne doit pas être confondu avec le
+compte administrateur `root`.
+
+## Connexion depuis une autre application
+
+MySQL n'expose pas directement son port sur Internet. Les applications reliées
+à la même infrastructure ForgeNet peuvent utiliser les paramètres suivants :
+
+- **Hôte :** `mysql.<projet>.forgenet.internal`
+- **Port :** `3306`
+- **Base de données :** valeur de `MYSQL_DATABASE`
+- **Utilisateur :** valeur de `MYSQL_USER`
+- **Mot de passe :** valeur générée pour `MYSQL_PASSWORD`
+
+Utilisez le nom d'hôte interne, le port et les identifiants dans la configuration
+de connexion de votre application. Ne partagez pas les secrets.
+
+## Persistance des données
+
+Les fichiers MySQL sont conservés dans le volume Docker nommé `data`, monté
+dans `/var/lib/mysql`.
+
+Les variables d'initialisation servent lors de la première création de la base,
+lorsque le volume est vide. Modifier ces variables après l'initialisation ne
+modifie pas automatiquement les comptes ni les mots de passe déjà enregistrés
+dans MySQL.
