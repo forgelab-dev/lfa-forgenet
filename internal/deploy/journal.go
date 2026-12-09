@@ -27,6 +27,7 @@ const (
 	stepValidate    = "validate"
 	stepDeploy      = "deploy"
 	stepHealthCheck = "health_check"
+	stepNetwork     = "network"
 	stepResult      = "result"
 )
 

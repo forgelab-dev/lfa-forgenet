@@ -439,3 +439,106 @@ func TestListStacks_KeepsOnlyForgeNetProjects(t *testing.T) {
 		{ProjectID: "vitrine", Containers: 2, Running: 1},
 	}, list, "les projets Compose étrangers à ForgeNet n'apparaissent pas")
 }
+
+// fakeNetworks imite le réseau des services (ADR-0018).
+type fakeNetworks struct {
+	mu        sync.Mutex
+	attached  map[string][]store.TCPService
+	removed   []string
+	attachErr error
+}
+
+func (f *fakeNetworks) Attach(_ context.Context, projectID string, services []store.TCPService) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.attachErr != nil {
+		return nil, f.attachErr
+	}
+	if f.attached == nil {
+		f.attached = map[string][]store.TCPService{}
+	}
+	f.attached[projectID] = services
+	lines := make([]string, 0, len(services))
+	for _, s := range services {
+		lines = append(lines, s.Service+" joignable")
+	}
+	return lines, nil
+}
+
+func (f *fakeNetworks) Remove(_ context.Context, projectID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removed = append(f.removed, projectID)
+	return nil
+}
+
+var pgServices = []store.TCPService{{Service: "web", Port: 5432}}
+
+func TestRun_AttachesTCPServicesBeforeSuccess(t *testing.T) {
+	st := newStore(t)
+	nets := &fakeNetworks{}
+	svc := newService(t, st, newFakeStacks(), deploy.WithNetworks(nets))
+	ctx := context.Background()
+
+	req := request("base")
+	req.Template, req.TCPServices = "postgres", pgServices
+	d, err := svc.Create(ctx, req)
+	require.NoError(t, err)
+	manual, err := svc.Create(ctx, request("site"))
+	require.NoError(t, err)
+	run(t, svc)
+	waitState(t, st, d.ID, store.DeploymentSuccess)
+	waitState(t, st, manual.ID, store.DeploymentSuccess)
+
+	nets.mu.Lock()
+	assert.Equal(t, map[string][]store.TCPService{"base": pgServices}, nets.attached,
+		"seule l'installation qui déclare un port tcp est branchée")
+	nets.mu.Unlock()
+
+	logs, err := st.Deployments().ListDeploymentLogs(ctx, d.ID, time.Time{}, 0)
+	require.NoError(t, err)
+	var messages []string
+	for _, l := range logs {
+		messages = append(messages, l.Message)
+	}
+	assert.Contains(t, messages, "web joignable")
+}
+
+func TestRun_NetworkFailureFailsTheDeployment(t *testing.T) {
+	st := newStore(t)
+	nets := &fakeNetworks{attachErr: errors.New("la réserve d'adresses de Docker est épuisée")}
+	svc := newService(t, st, newFakeStacks(), deploy.WithNetworks(nets))
+	req := request("base")
+	req.TCPServices = pgServices
+	d, err := svc.Create(context.Background(), req)
+	require.NoError(t, err)
+	run(t, svc)
+
+	failed := waitState(t, st, d.ID, store.DeploymentFailed)
+	assert.Contains(t, failed.ErrorMessage, "réserve d'adresses")
+}
+
+func TestCreate_RedeployKeepsTCPServices(t *testing.T) {
+	st := newStore(t)
+	svc := newService(t, st, newFakeStacks())
+	ctx := context.Background()
+
+	req := request("base")
+	req.TCPServices = pgServices
+	first, err := svc.Create(ctx, req)
+	require.NoError(t, err)
+	_, err = svc.Cancel(ctx, first.ID, "")
+	require.NoError(t, err)
+
+	again, err := svc.Create(ctx, request("base"))
+	require.NoError(t, err)
+	assert.Equal(t, pgServices, again.TCPServices, "un redéploiement à la main garde la base joignable")
+}
+
+func TestDeleteStack_RemovesServiceNetwork(t *testing.T) {
+	nets := &fakeNetworks{}
+	stacks := newFakeStacks()
+	svc := newService(t, newStore(t), stacks, deploy.WithNetworks(nets))
+	require.NoError(t, svc.DeleteStack(context.Background(), "base", false))
+	assert.Equal(t, []string{"base"}, nets.removed)
+}

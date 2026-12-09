@@ -233,6 +233,19 @@ func (s *Service) execute(runCtx context.Context, d *store.Deployment) bool {
 		fail(err)
 		return true
 	}
+	// Une base installée depuis le Marketplace n'est utile que joignable : un
+	// échec ici fait échouer le déploiement, avec son message dans le journal.
+	if s.networks != nil && len(d.TCPServices) > 0 {
+		journal.info(stepNetwork, "Branchement sur le réseau des services de la base")
+		lines, err := s.networks.Attach(ctx, d.ProjectID, d.TCPServices)
+		if err != nil {
+			fail(err)
+			return true
+		}
+		for _, line := range lines {
+			journal.info(stepNetwork, line)
+		}
+	}
 	journal.result(store.LogStdout, "Déploiement réussi")
 	journal.close()
 	if advance(store.DeploymentSuccess) {
