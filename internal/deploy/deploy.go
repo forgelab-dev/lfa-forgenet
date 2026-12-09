@@ -469,14 +469,24 @@ func (s *Service) ListStacks(ctx context.Context) ([]Stack, error) {
 	}
 	stacks := make([]Stack, 0, len(projects))
 	for _, p := range projects {
-		id, ok := strings.CutPrefix(p.Name, stackPrefix)
-		if !ok || !ValidProjectID(id) {
+		id, ok := ProjectIDOf(p.Name)
+		if !ok {
 			continue
 		}
 		stacks = append(stacks, Stack{ProjectID: id, Containers: p.Containers, Running: p.Running})
 	}
 	sort.Slice(stacks, func(i, j int) bool { return stacks[i].ProjectID < stacks[j].ProjectID })
 	return stacks, nil
+}
+
+// ProjectIDOf renvoie le projet ForgeNet d'un projet Compose de l'hôte ; faux
+// pour un projet Compose qui n'est pas une stack de ForgeNet.
+func ProjectIDOf(stack string) (string, bool) {
+	id, ok := strings.CutPrefix(stack, stackPrefix)
+	if !ok || !ValidProjectID(id) {
+		return "", false
+	}
+	return id, true
 }
 
 // ValidProjectID indique si id peut identifier un projet.
