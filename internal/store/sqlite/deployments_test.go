@@ -73,6 +73,26 @@ func TestDeploymentStore_TemplateAndSealedVariables(t *testing.T) {
 	assert.Equal(t, d.VariablesSealed, list[0].VariablesSealed)
 }
 
+func TestDeploymentStore_TCPServices(t *testing.T) {
+	st := newTestStore(t)
+	ctx := context.Background()
+
+	base := newDeployment("d1", "base")
+	base.TCPServices = []store.TCPService{{Service: "postgres", Port: 5432}}
+	require.NoError(t, st.Deployments().CreateDeployment(ctx, base))
+	manual := newDeployment("d2", "site")
+	require.NoError(t, st.Deployments().CreateDeployment(ctx, manual))
+
+	got, err := st.Deployments().GetDeployment(ctx, "d1")
+	require.NoError(t, err)
+	assert.Equal(t, []store.TCPService{{Service: "postgres", Port: 5432}}, got.TCPServices)
+
+	list, err := st.Deployments().ListDeployments(ctx, "site", 1, 0)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Empty(t, list[0].TCPServices, "un fichier Compose déployé à la main n'expose aucun service tcp")
+}
+
 func TestDeploymentStore_RejectsUnknownSourceAndState(t *testing.T) {
 	st := newTestStore(t)
 	ctx := context.Background()
