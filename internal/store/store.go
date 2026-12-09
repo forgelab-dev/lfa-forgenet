@@ -214,6 +214,17 @@ type Deployment struct {
 	// VariablesSealed porte les valeurs de l'installation, chiffrées ensemble
 	// par le serveur (ADR-0019) ; nil sans variable. Jamais sérialisé.
 	VariablesSealed []byte `json:"-"`
+	// TCPServices sont les services du template qui déclarent un port tcp :
+	// ForgeNet les branche sur le réseau interne de la base (ADR-0018). Vide
+	// pour un fichier Compose déployé à la main.
+	TCPServices []TCPService `json:"tcp_services,omitempty"`
+}
+
+// TCPService est un service joignable par d'autres applications du serveur,
+// et le port où il écoute dans son conteneur.
+type TCPService struct {
+	Service string `json:"service"`
+	Port    int    `json:"port"`
 }
 
 // LogStream est le flux de sortie d'une ligne de journal.

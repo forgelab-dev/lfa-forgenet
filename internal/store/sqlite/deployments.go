@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -13,7 +14,7 @@ import (
 const (
 	deploymentColumns = `id, project_id, source_type, source_content, state, error_message, target_env,
 		previous_deployment_id, triggered_by, request_id, created_at, updated_at, finished_at,
-		template, variables_sealed`
+		template, variables_sealed, tcp_services`
 	selectDeployment = `SELECT ` + deploymentColumns + ` FROM deployments`
 
 	// defaultDeploymentPageSize borne une liste de déploiements sans limite explicite.
@@ -52,12 +53,17 @@ func (s *deploymentsStore) CreateDeployment(ctx context.Context, d *store.Deploy
 		finishedAt = formatTime(*d.FinishedAt)
 	}
 
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO deployments (`+deploymentColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	tcpServices, err := encodeTCPServices(d.TCPServices)
+	if err != nil {
+		return err
+	}
+
+	_, err = s.db.ExecContext(ctx,
+		`INSERT INTO deployments (`+deploymentColumns+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		d.ID, d.ProjectID, string(d.SourceType), d.SourceContent, string(d.State), nullIfEmpty(d.ErrorMessage),
 		d.TargetEnv, nullIfEmpty(d.PreviousDeploymentID), d.TriggeredBy, nullIfEmpty(d.RequestID),
 		formatTime(d.CreatedAt), formatTime(d.UpdatedAt), finishedAt,
-		d.Template, d.VariablesSealed,
+		d.Template, d.VariablesSealed, tcpServices,
 	)
 	if err != nil {
 		return wrapWriteError(err, "insertion du déploiement")
@@ -139,11 +145,17 @@ func scanDeployment(row scanner) (*store.Deployment, error) {
 		sourceType, state             string
 		errMsg, previousID, requestID sql.NullString
 		finishedAt                    sql.NullTime
+		tcpServices                   string
 	)
 	if err := row.Scan(&d.ID, &d.ProjectID, &sourceType, &d.SourceContent, &state, &errMsg, &d.TargetEnv,
 		&previousID, &d.TriggeredBy, &requestID, &d.CreatedAt, &d.UpdatedAt, &finishedAt,
-		&d.Template, &d.VariablesSealed); err != nil {
+		&d.Template, &d.VariablesSealed, &tcpServices); err != nil {
 		return nil, wrapReadError(err, "lecture du déploiement")
+	}
+	if tcpServices != "" {
+		if err := json.Unmarshal([]byte(tcpServices), &d.TCPServices); err != nil {
+			return nil, fmt.Errorf("lecture des services tcp du déploiement %s : %w", d.ID, err)
+		}
 	}
 	d.SourceType = store.DeploymentSourceType(sourceType)
 	d.State = store.DeploymentState(state)
@@ -153,6 +165,18 @@ func scanDeployment(row scanner) (*store.Deployment, error) {
 		d.FinishedAt = &t
 	}
 	return &d, nil
+}
+
+// encodeTCPServices écrit la liste en JSON, ou une chaîne vide sans service.
+func encodeTCPServices(list []store.TCPService) (string, error) {
+	if len(list) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(list)
+	if err != nil {
+		return "", fmt.Errorf("services tcp du déploiement : %w", err)
+	}
+	return string(b), nil
 }
 
 // nullIfEmpty écrit NULL pour une chaîne vide : l'unicité de request_id et la
