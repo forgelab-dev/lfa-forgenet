@@ -1,0 +1,18 @@
+schema: 1
+name: Uptime Kuma
+description: Surveille la disponibilité de vos sites et services et envoie des alertes.
+category: monitoring
+version: "2.5.13"
+service: uptime-kuma
+license: MIT
+homepage: https://uptime.kuma.pet
+
+ports:
+  - service: uptime-kuma
+    port: 3001
+    protocol: http
+    description: Interface web de supervision
+
+volumes:
+  - name: data
+    description: Base de données, configuration et données de surveillance
