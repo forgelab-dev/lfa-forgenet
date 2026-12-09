@@ -29,6 +29,7 @@ import (
 	"github.com/forgelab-dev/lfa-forgenet/internal/orchestrator/compose"
 	"github.com/forgelab-dev/lfa-forgenet/internal/orchestrator/docker"
 	"github.com/forgelab-dev/lfa-forgenet/internal/proxy"
+	"github.com/forgelab-dev/lfa-forgenet/internal/servicenet"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store/sqlite"
 	"github.com/forgelab-dev/lfa-forgenet/internal/transport/connectapi"
@@ -171,7 +172,9 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 	if err != nil {
 		return err
 	}
-	var deployOpts []deploy.Option
+	// Réseau interne de chaque base installée depuis le Marketplace (ADR-0018).
+	serviceNetworks := servicenet.New(engine, stacks, db.Deployments(), logger)
+	deployOpts := []deploy.Option{deploy.WithNetworks(serviceNetworks)}
 	if domainService != nil {
 		deployOpts = append(deployOpts, deploy.WithAfterDeploy(func(ctx context.Context, projectID string) {
 			if err := domainService.Reattach(ctx, projectID); err != nil {
@@ -306,6 +309,9 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		// recommence tant que Caddy ou Docker ne répondent pas.
 		servers = append(servers, server{name: "domaines", transport: domainService})
 	}
+	// Rebranche les bases sur leur réseau interne au démarrage, et retire le
+	// réseau d'une stack disparue (ADR-0018).
+	servers = append(servers, server{name: "réseaux des services", transport: serviceNetworks})
 
 	if err := serve(ctx, servers, healthService, cfg.Server, logger); err != nil {
 		logger.Error().Err(err).Msg("arrêt du serveur suite à une défaillance")
