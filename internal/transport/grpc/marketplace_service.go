@@ -104,6 +104,7 @@ func (s *MarketplaceServiceServer) InstallTemplate(ctx context.Context, req *for
 		TriggeredBy: "user:" + audit.UserIDFromContext(ctx),
 		Template:    t.ID,
 		Variables:   vars,
+		TCPServices: tcpServices(t.Manifest),
 		NewProject:  true,
 	})
 	if err != nil {
@@ -124,6 +125,18 @@ func (s *MarketplaceServiceServer) InstallTemplate(ctx context.Context, req *for
 		}
 	}
 	return resp, nil
+}
+
+// tcpServices renvoie les services du manifeste qui déclarent un port tcp :
+// ForgeNet les rend joignables par les autres applications (ADR-0018).
+func tcpServices(m marketplace.Manifest) []store.TCPService {
+	var out []store.TCPService
+	for _, p := range m.Ports {
+		if p.Protocol == marketplace.ProtocolTCP {
+			out = append(out, store.TCPService{Service: p.Service, Port: p.Port})
+		}
+	}
+	return out
 }
 
 // variableLabel renvoie le libellé de la variable name du manifeste.

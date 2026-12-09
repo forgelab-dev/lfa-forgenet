@@ -54,6 +54,11 @@ variables:
     label: Mot de passe de la base
     secret: true
     generate: 24
+ports:
+  - service: db
+    port: 5432
+    protocol: tcp
+    description: Connexions des applications
 `
 
 const baseCompose = `services:
@@ -182,6 +187,8 @@ func TestMarketplaceService_InstallTemplate(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, stored.VariablesSealed)
 	assert.False(t, bytes.Contains(stored.VariablesSealed, []byte(secret.GetValue())), "chiffré en base")
+	assert.Equal(t, []store.TCPService{{Service: "db", Port: 5432}}, stored.TCPServices,
+		"le port tcp du manifeste rend la base joignable (ADR-0018)")
 
 	// Relire le déploiement ne redonne pas le secret.
 	assert.NotContains(t, d.String(), secret.GetValue())
