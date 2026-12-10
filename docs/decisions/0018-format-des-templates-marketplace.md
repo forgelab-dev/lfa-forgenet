@@ -236,6 +236,19 @@ autre stack. Décision : **un réseau géré par ForgeNet, et sécurisé**.
 - **Une application n'y entre que par un geste de l'administrateur**
   (« relier à une base »), inscrit au journal d'audit, et réversible.
   Rien ne s'y branche seul.
+- **On relie un service, pas toute la stack** (précisé pendant #123) :
+  l'administrateur choisit le service de son application qui parle à la
+  base, par exemple `web`. Le reste de l'application (un `worker`, sa propre
+  base, un outil d'administration) ne voit pas la base. C'est la même règle
+  que pour la base elle-même, dont seuls les services `tcp` entrent sur le
+  réseau, et la même granularité qu'un domaine (ADR-0008). Relier toute la
+  stack aurait été plus simple à expliquer, mais aurait ouvert la base à des
+  conteneurs qui n'en ont pas besoin.
+- Les liaisons sont gardées en base, comme les domaines : un redéploiement
+  de l'application recrée ses conteneurs, et ForgeNet rebranche le service
+  juste après, puis à chaque démarrage. Supprimer la stack de la base ou de
+  l'application efface ses liaisons (inscrites au journal d'audit) avant de
+  retirer le réseau. Les appels sont ceux de `ServiceLinkService`.
 - **Pas de service `tcp` sans authentification** : un template qui déclare
   un port `tcp` déclare au moins une variable `secret: true`. La vérification
   le contrôle. Le template Redis (#114) devra donc exiger un mot de passe.
