@@ -261,6 +261,7 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		return fmt.Errorf("catalogue du Marketplace : %w", err)
 	}
 	marketplaceAPI := transportGRPC.NewMarketplaceServiceServer(catalog, deployments, logger)
+	serviceLinkAPI := transportGRPC.NewServiceLinkServiceServer(serviceNetworks, logger)
 	for _, registrar := range []grpc.ServiceRegistrar{grpcServer.GRPCServer(), connectAPI.Registrar()} {
 		forgenetv1.RegisterAuthServiceServer(registrar, authAPI)
 		forgenetv1.RegisterContainerServiceServer(registrar, containerAPI)
@@ -271,6 +272,7 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		forgenetv1.RegisterTeamServiceServer(registrar, teamAPI)
 		forgenetv1.RegisterUpdateServiceServer(registrar, updateAPI)
 		forgenetv1.RegisterMarketplaceServiceServer(registrar, marketplaceAPI)
+		forgenetv1.RegisterServiceLinkServiceServer(registrar, serviceLinkAPI)
 	}
 	connectAPI.Mount(httpServer.Mux())
 
