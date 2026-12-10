@@ -8,7 +8,7 @@ services:
       - data:/var/lib/gitea
       - config:/etc/gitea
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/api/healthz >/dev/null || exit 1"]
       interval: 30s
       timeout: 10s
       start_period: 180s
