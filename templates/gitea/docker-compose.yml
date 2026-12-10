@@ -1,0 +1,19 @@
+services:
+  gitea:
+    image: docker.gitea.com/gitea:28.4.0-rootless
+    restart: unless-stopped
+    environment:
+      GITEA__database__DB_TYPE: sqlite3
+    volumes:
+      - data:/var/lib/gitea
+      - config:/etc/gitea
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:3000/ >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      start_period: 180s
+      retries: 5
+
+volumes:
+  data:
+  config:
