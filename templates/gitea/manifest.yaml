@@ -2,7 +2,7 @@ schema: 1
 name: Gitea
 description: Héberge et gère vos dépôts Git avec une interface web collaborative.
 category: devtools
-version: "28.4.0-rootless"
+version: "28.4.0"
 service: gitea
 license: MIT
 homepage: https://about.gitea.com/
