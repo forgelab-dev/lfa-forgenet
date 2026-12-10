@@ -22,6 +22,7 @@ type sqliteStore struct {
 	audit       store.AuditStore
 	deployments store.DeploymentStore
 	domains     store.DomainStore
+	links       store.ServiceLinkStore
 	actions     store.ActionTokenStore
 	mail        store.MailSettingsStore
 }
@@ -78,6 +79,7 @@ func Open(ctx context.Context, cfg config.DatabaseConfig) (store.Store, error) {
 	s.audit = newAuditStore(db)
 	s.deployments = newDeploymentsStore(db)
 	s.domains = newDomainsStore(db)
+	s.links = newServiceLinksStore(db)
 	s.actions = newActionTokensStore(db)
 	s.mail = newMailSettingsStore(db)
 
@@ -102,6 +104,10 @@ func (s *sqliteStore) Deployments() store.DeploymentStore {
 
 func (s *sqliteStore) Domains() store.DomainStore {
 	return s.domains
+}
+
+func (s *sqliteStore) ServiceLinks() store.ServiceLinkStore {
+	return s.links
 }
 
 func (s *sqliteStore) ActionTokens() store.ActionTokenStore {

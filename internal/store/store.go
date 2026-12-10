@@ -260,6 +260,18 @@ type Domain struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// ServiceLink branche le service d'une application sur le réseau des services
+// d'une base installée depuis le Marketplace (ADR-0018) : ce service, et lui
+// seul, joint la base.
+type ServiceLink struct {
+	ID                string    `json:"id"`
+	DatabaseProjectID string    `json:"database_project_id"`
+	AppProjectID      string    `json:"app_project_id"`
+	AppService        string    `json:"app_service"` // service du fichier Compose de l'application
+	CreatedBy         string    `json:"created_by"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
 // ActionPurpose est l'usage d'un lien à usage unique (ADR-0014).
 type ActionPurpose string
 
@@ -403,6 +415,21 @@ type DomainStore interface {
 	DeleteDomain(ctx context.Context, id string) error
 }
 
+// ServiceLinkStore définit les opérations de persistance sur les liaisons
+// entre une application et une base.
+type ServiceLinkStore interface {
+	// CreateServiceLink renvoie ErrConflict si ce service est déjà relié à
+	// cette base.
+	CreateServiceLink(ctx context.Context, l *ServiceLink) error
+	GetServiceLink(ctx context.Context, id string) (*ServiceLink, error)
+	// ListServiceLinks liste les liaisons où projectID est la base ou
+	// l'application, triées par base, application puis service ; projectID
+	// vide liste tout.
+	ListServiceLinks(ctx context.Context, projectID string) ([]*ServiceLink, error)
+	// DeleteServiceLink renvoie ErrNotFound si la liaison n'existe pas.
+	DeleteServiceLink(ctx context.Context, id string) error
+}
+
 // MailSettings sont les réglages du relais SMTP faits depuis le dashboard
 // (ADR-0015). Ils l'emportent sur ceux de .env tant qu'ils existent.
 type MailSettings struct {
@@ -441,6 +468,7 @@ type Store interface {
 	Audit() AuditStore
 	Deployments() DeploymentStore
 	Domains() DomainStore
+	ServiceLinks() ServiceLinkStore
 	ActionTokens() ActionTokenStore
 	MailSettings() MailSettingsStore
 	Ping(ctx context.Context) error
