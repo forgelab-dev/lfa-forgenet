@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package forgenet.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/forgelab-dev/lfa-forgenet/pkg/gen/forgenet/v1;forgenetv1";
+
+// --- MODELS ---
+
+// ServiceLink relie le service d'une application à une base installée depuis
+// le Marketplace : ses conteneurs entrent sur le réseau interne de la base, et
+// lui seul (ADR-0018). Le reste de l'application ne voit pas la base.
+message ServiceLink {
+  string id = 1;
+  // Projet de la base, ex: "pg".
+  string database_project_id = 2;
+  // Projet de l'application, ex: "boutique".
+  string app_project_id = 3;
+  // Service du fichier Compose de l'application, ex: "web".
+  string app_service = 4;
+  // Où le service joint la base, ex: "postgres.pg.forgenet.internal:5432",
+  // d'après le dernier déploiement de la base. Vide si la base n'est plus
+  // joignable (son dernier déploiement ne déclare plus de port tcp).
+  repeated string addresses = 5;
+  // Auteur de la liaison, ex: "user:usr_…".
+  string created_by = 6;
+  google.protobuf.Timestamp created_at = 7;
+}
+
+// --- REQUEST / RESPONSE MESSAGES ---
+
+message ListServiceLinksRequest {
+  // Vide : toutes les liaisons. Sinon celles où ce projet est la base ou
+  // l'application.
+  string project_id = 1;
+}
+
+message ListServiceLinksResponse {
+  // Triées par base, application puis service.
+  repeated ServiceLink links = 1;
+}
+
+message AddServiceLinkRequest {
+  string database_project_id = 1;
+  string app_project_id = 2;
+  string app_service = 3;
+}
+
+message AddServiceLinkResponse {
+  ServiceLink link = 1;
+}
+
+message RemoveServiceLinkRequest {
+  string link_id = 1;
+}
+
+message RemoveServiceLinkResponse {}
+
+// --- SERVICE ---
+
+// ServiceLinkService relie des applications aux bases installées depuis le
+// Marketplace (ADR-0018). Rien n'entre sur le réseau d'une base sans ce geste
+// de l'administrateur ; chaque ajout et chaque retrait est inscrit au journal
+// d'audit. Réservé aux administrateurs, comme les déploiements.
+service ServiceLinkService {
+  // ListServiceLinks liste les liaisons, d'un projet ou de toutes.
+  rpc ListServiceLinks(ListServiceLinksRequest) returns (ListServiceLinksResponse);
+
+  // AddServiceLink relie le service d'une application à une base. Un nom mal
+  // formé, ou une application reliée à elle-même, répond INVALID_ARGUMENT ;
+  // un projet qui n'est pas une base joignable, FAILED_PRECONDITION ; un
+  // service sans conteneur, NOT_FOUND ; une liaison qui existe déjà,
+  // ALREADY_EXISTS ; une réserve d'adresses de Docker épuisée,
+  // RESOURCE_EXHAUSTED.
+  rpc AddServiceLink(AddServiceLinkRequest) returns (AddServiceLinkResponse);
+
+  // RemoveServiceLink délie : le service quitte le réseau de la base avant
+  // que la liaison ne soit effacée. Une liaison inconnue répond NOT_FOUND.
+  rpc RemoveServiceLink(RemoveServiceLinkRequest) returns (RemoveServiceLinkResponse);
+}
