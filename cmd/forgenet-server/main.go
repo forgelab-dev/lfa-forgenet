@@ -165,22 +165,29 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 	}
 	healthService.RegisterReadinessChecker("compose", health.CheckFunc(stacks.Ping))
 
-	// Les domaines n'existent qu'avec le reverse proxy activé. Après chaque
-	// déploiement réussi, les services qui ont un domaine sont rebranchés sur
-	// le réseau partagé avec Caddy, leurs conteneurs ayant pu être recréés (ADR-0008).
+	// Les domaines n'existent qu'avec le reverse proxy activé.
 	domainService, err := newDomainService(cfg, db, engine, stacks, auditor, logger)
 	if err != nil {
 		return err
 	}
-	// Réseau interne de chaque base installée depuis le Marketplace (ADR-0018).
-	serviceNetworks := servicenet.New(engine, stacks, db.Deployments(), logger)
-	deployOpts := []deploy.Option{deploy.WithNetworks(serviceNetworks)}
-	if domainService != nil {
-		deployOpts = append(deployOpts, deploy.WithAfterDeploy(func(ctx context.Context, projectID string) {
-			if err := domainService.Reattach(ctx, projectID); err != nil {
-				logger.Warn().Err(err).Str("project_id", projectID).Msg("domaines non rebranchés après le déploiement")
+	// Réseau interne de chaque base installée depuis le Marketplace, et
+	// applications reliées à ces bases par l'administrateur (ADR-0018).
+	serviceNetworks := servicenet.New(engine, stacks, db.Deployments(), db.ServiceLinks(), auditor, logger)
+	// Après chaque déploiement réussi, ses conteneurs ayant pu être recréés,
+	// les services qui ont un domaine sont rebranchés sur le réseau partagé
+	// avec Caddy (ADR-0008), et ceux reliés à une base sur son réseau.
+	deployOpts := []deploy.Option{
+		deploy.WithNetworks(serviceNetworks),
+		deploy.WithAfterDeploy(func(ctx context.Context, projectID string) {
+			if domainService != nil {
+				if err := domainService.Reattach(ctx, projectID); err != nil {
+					logger.Warn().Err(err).Str("project_id", projectID).Msg("domaines non rebranchés après le déploiement")
+				}
 			}
-		}))
+			if err := serviceNetworks.Relink(ctx, projectID); err != nil {
+				logger.Warn().Err(err).Str("project_id", projectID).Msg("liaisons aux bases non rebranchées après le déploiement")
+			}
+		}),
 	}
 	// Les valeurs des installations du Marketplace sont chiffrées en base
 	// (ADR-0019) ; sans clé, un template qui en demande ne s'installe pas.
