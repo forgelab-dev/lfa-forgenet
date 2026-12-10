@@ -73,6 +73,15 @@ func StackName(projectID string) string {
 	return stackPrefix + projectID
 }
 
+// Networks branche les services tcp d'une installation sur le réseau interne
+// de sa base (ADR-0018) ; *servicenet.Service en est l'implémentation.
+type Networks interface {
+	// Attach renvoie une ligne par service branché, pour le journal.
+	Attach(ctx context.Context, projectID string, services []store.TCPService) ([]string, error)
+	// Remove retire le réseau du projet ; un réseau absent n'est pas une erreur.
+	Remove(ctx context.Context, projectID string) error
+}
+
 // CreateRequest décrit un déploiement à créer.
 type CreateRequest struct {
 	ProjectID   string
@@ -88,6 +97,10 @@ type CreateRequest struct {
 	// passe.
 	Template  string
 	Variables []Variable
+	// TCPServices sont les services du template qui déclarent un port tcp
+	// (ADR-0018). Vides, ceux du déploiement précédent sont repris : un
+	// redéploiement à la main garde la base joignable.
+	TCPServices []store.TCPService
 	// NewProject refuse un projet qui a déjà un déploiement ou une stack
 	// (ErrExists) : une installation ne remplace jamais une application.
 	NewProject bool
@@ -105,6 +118,8 @@ type Service struct {
 	poll    time.Duration
 	// afterDeploy est appelée après chaque déploiement réussi d'un projet.
 	afterDeploy func(ctx context.Context, projectID string)
+	// networks branche les services tcp des installations ; nil, rien n'est branché.
+	networks Networks
 
 	wake chan struct{}
 	// events diffuse les changements d'état et le journal aux flux (Watch, Logs).
@@ -146,6 +161,11 @@ func WithPollInterval(d time.Duration) Option { return func(s *Service) { s.poll
 func WithAfterDeploy(f func(ctx context.Context, projectID string)) Option {
 	return func(s *Service) { s.afterDeploy = f }
 }
+
+// WithNetworks branche les services tcp de chaque installation sur le réseau
+// interne de sa base, comme dernière étape du déploiement (ADR-0018), et
+// retire ce réseau avec la stack.
+func WithNetworks(n Networks) Option { return func(s *Service) { s.networks = n } }
 
 // New crée le service ; Start lance l'exécution de la file.
 func New(st store.DeploymentStore, stacks Stacks, auditor audit.Auditor, logger zerolog.Logger, opts ...Option) *Service {
@@ -252,6 +272,10 @@ func (s *Service) prepare(ctx context.Context, req CreateRequest) (d, existing *
 	}
 
 	template, vars, sealedVars := req.Template, req.Variables, []byte(nil)
+	tcpServices := req.TCPServices
+	if len(tcpServices) == 0 && len(previous) > 0 {
+		tcpServices = previous[0].TCPServices
+	}
 	switch {
 	case len(vars) > 0:
 		if sealedVars, err = s.sealVariables(vars); err != nil {
@@ -288,6 +312,7 @@ func (s *Service) prepare(ctx context.Context, req CreateRequest) (d, existing *
 		RequestID:       req.RequestID,
 		Template:        template,
 		VariablesSealed: sealedVars,
+		TCPServices:     tcpServices,
 	}
 	if len(previous) > 0 {
 		d.PreviousDeploymentID = previous[0].ID
@@ -450,7 +475,17 @@ func (s *Service) deleteStack(ctx context.Context, projectID string, removeVolum
 			return fmt.Errorf("%w : %s", ErrBusy, d.ID)
 		}
 	}
-	return s.stacks.Remove(ctx, StackName(projectID), removeVolumes)
+	if err := s.stacks.Remove(ctx, StackName(projectID), removeVolumes); err != nil {
+		return err
+	}
+	if s.networks != nil {
+		// La stack est retirée : un réseau resté en place le sera au prochain
+		// démarrage, et une nouvelle suppression le retente.
+		if err := s.networks.Remove(ctx, projectID); err != nil {
+			return fmt.Errorf("stack retirée, mais pas son réseau des services : %w", err)
+		}
+	}
+	return nil
 }
 
 // Stack est la stack en place d'un projet de ForgeNet.
@@ -469,14 +504,24 @@ func (s *Service) ListStacks(ctx context.Context) ([]Stack, error) {
 	}
 	stacks := make([]Stack, 0, len(projects))
 	for _, p := range projects {
-		id, ok := strings.CutPrefix(p.Name, stackPrefix)
-		if !ok || !ValidProjectID(id) {
+		id, ok := ProjectIDOf(p.Name)
+		if !ok {
 			continue
 		}
 		stacks = append(stacks, Stack{ProjectID: id, Containers: p.Containers, Running: p.Running})
 	}
 	sort.Slice(stacks, func(i, j int) bool { return stacks[i].ProjectID < stacks[j].ProjectID })
 	return stacks, nil
+}
+
+// ProjectIDOf renvoie le projet ForgeNet d'un projet Compose de l'hôte ; faux
+// pour un projet Compose qui n'est pas une stack de ForgeNet.
+func ProjectIDOf(stack string) (string, bool) {
+	id, ok := strings.CutPrefix(stack, stackPrefix)
+	if !ok || !ValidProjectID(id) {
+		return "", false
+	}
+	return id, true
 }
 
 // ValidProjectID indique si id peut identifier un projet.
