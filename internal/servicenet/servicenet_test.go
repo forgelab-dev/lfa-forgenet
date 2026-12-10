@@ -3,6 +3,7 @@ package servicenet_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -13,9 +14,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/forgelab-dev/lfa-forgenet/internal/audit"
+	"github.com/forgelab-dev/lfa-forgenet/internal/config"
 	"github.com/forgelab-dev/lfa-forgenet/internal/orchestrator/compose"
 	"github.com/forgelab-dev/lfa-forgenet/internal/servicenet"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store"
+	"github.com/forgelab-dev/lfa-forgenet/internal/store/sqlite"
 )
 
 // fakeNetwork simule les réseaux de Docker.
@@ -25,6 +29,9 @@ type fakeNetwork struct {
 	connected map[string][]string          // réseau -> conteneur@alias
 	removed   []string
 	ensureErr error
+	// connectErr fait échouer le branchement de ce conteneur.
+	connectErr    map[string]error
+	disconnectErr error
 }
 
 func newFakeNetwork() *fakeNetwork {
@@ -47,7 +54,25 @@ func (f *fakeNetwork) ConnectToNetwork(_ context.Context, network, containerID s
 	if _, ok := f.networks[network]; !ok {
 		return errors.New("réseau absent : " + network)
 	}
+	if err := f.connectErr[containerID]; err != nil {
+		return err
+	}
+	if slices.Contains(f.connected[network], containerID+"@"+strings.Join(aliases, ",")) {
+		return nil // déjà branché, comme Docker
+	}
 	f.connected[network] = append(f.connected[network], containerID+"@"+strings.Join(aliases, ","))
+	return nil
+}
+
+func (f *fakeNetwork) DisconnectFromNetwork(_ context.Context, network, containerID string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.disconnectErr != nil {
+		return f.disconnectErr
+	}
+	f.connected[network] = slices.DeleteFunc(f.connected[network], func(c string) bool {
+		return strings.HasPrefix(c, containerID+"@")
+	})
 	return nil
 }
 
@@ -104,8 +129,32 @@ func (f *fakeDeployments) ListDeployments(_ context.Context, projectID string, _
 
 var pg = []store.TCPService{{Service: "postgres", Port: 5432}}
 
-func newService(n *fakeNetwork, stacks *fakeStacks, deps *fakeDeployments) *servicenet.Service {
-	return servicenet.New(n, stacks, deps, zerolog.Nop()).WithRetry(time.Millisecond)
+// fakeAuditor garde les actions inscrites au journal d'audit.
+type fakeAuditor struct {
+	audit.Auditor // List n'est pas utilisée
+
+	mu     sync.Mutex
+	events []string
+}
+
+func (a *fakeAuditor) Log(_ context.Context, action, resource string, meta map[string]any) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.events = append(a.events, fmt.Sprintf("%s %s:%v", action, strings.SplitN(resource, ":", 2)[0], meta["success"]))
+	return nil
+}
+
+func newLinkStore(t *testing.T) store.ServiceLinkStore {
+	t.Helper()
+	db, err := sqlite.Open(context.Background(), config.DatabaseConfig{Path: ":memory:", BusyTimeout: time.Second, MaxOpenConns: 1, MaxIdleConns: 1})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = db.Close() })
+	return db.ServiceLinks()
+}
+
+func newService(t *testing.T, n *fakeNetwork, stacks *fakeStacks, deps *fakeDeployments) *servicenet.Service {
+	t.Helper()
+	return servicenet.New(n, stacks, deps, newLinkStore(t), &fakeAuditor{}, zerolog.Nop()).WithRetry(time.Millisecond)
 }
 
 func TestNames(t *testing.T) {
@@ -118,7 +167,7 @@ func TestAttach_ConnectsOnlyTCPServices(t *testing.T) {
 	stacks := &fakeStacks{services: map[string][]compose.Service{
 		"forgenet-base": {{ID: "c-pg", Service: "postgres"}, {ID: "c-admin", Service: "adminer"}},
 	}}
-	svc := newService(n, stacks, &fakeDeployments{})
+	svc := newService(t, n, stacks, &fakeDeployments{})
 
 	lines, err := svc.Attach(context.Background(), "base", pg)
 	require.NoError(t, err)
@@ -132,7 +181,7 @@ func TestAttach_ConnectsOnlyTCPServices(t *testing.T) {
 func TestAttach_ServiceWithoutContainer(t *testing.T) {
 	n := newFakeNetwork()
 	stacks := &fakeStacks{services: map[string][]compose.Service{"forgenet-base": {{ID: "c1", Service: "autre"}}}}
-	_, err := newService(n, stacks, &fakeDeployments{}).Attach(context.Background(), "base", pg)
+	_, err := newService(t, n, stacks, &fakeDeployments{}).Attach(context.Background(), "base", pg)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "postgres")
 }
@@ -141,12 +190,12 @@ func TestAttach_NetworkErrorIsReturned(t *testing.T) {
 	n := newFakeNetwork()
 	n.ensureErr = errors.New("réserve d'adresses épuisée")
 	stacks := &fakeStacks{services: map[string][]compose.Service{"forgenet-base": {{ID: "c-pg", Service: "postgres"}}}}
-	_, err := newService(n, stacks, &fakeDeployments{}).Attach(context.Background(), "base", pg)
+	_, err := newService(t, n, stacks, &fakeDeployments{}).Attach(context.Background(), "base", pg)
 	assert.ErrorIs(t, err, n.ensureErr)
 }
 
 func TestAttach_RejectsInvalidNames(t *testing.T) {
-	svc := newService(newFakeNetwork(), &fakeStacks{}, &fakeDeployments{})
+	svc := newService(t, newFakeNetwork(), &fakeStacks{}, &fakeDeployments{})
 	_, err := svc.Attach(context.Background(), "Base!", pg)
 	assert.ErrorIs(t, err, servicenet.ErrInvalid)
 	_, err = svc.Attach(context.Background(), "base", []store.TCPService{{Service: "pg.sql", Port: 5432}})
@@ -156,7 +205,7 @@ func TestAttach_RejectsInvalidNames(t *testing.T) {
 func TestRemove(t *testing.T) {
 	n := newFakeNetwork()
 	n.networks["forgenet-svc-base"] = map[string]string{"forgenet.managed": "service"}
-	require.NoError(t, newService(n, &fakeStacks{}, &fakeDeployments{}).Remove(context.Background(), "base"))
+	require.NoError(t, newService(t, n, &fakeStacks{}, &fakeDeployments{}).Remove(context.Background(), "base"))
 	assert.Equal(t, []string{"forgenet-svc-base"}, n.removed)
 }
 
@@ -175,7 +224,7 @@ func TestReconcile(t *testing.T) {
 		"site": {ProjectID: "site"}, // fichier Compose déployé à la main
 	}}
 
-	require.NoError(t, newService(n, stacks, deps).Reconcile(context.Background()))
+	require.NoError(t, newService(t, n, stacks, deps).Reconcile(context.Background()))
 
 	assert.Equal(t, []string{"c-pg@postgres.base.forgenet.internal"}, n.connected["forgenet-svc-base"])
 	assert.NotContains(t, n.networks, "forgenet-svc-site", "aucun réseau pour une application sans service tcp")
@@ -188,7 +237,7 @@ func TestStartRetriesThenShutdown(t *testing.T) {
 	n.ensureErr = errors.New("démon injoignable")
 	stacks := &fakeStacks{services: map[string][]compose.Service{"forgenet-base": {{ID: "c-pg", Service: "postgres"}}}}
 	deps := &fakeDeployments{latest: map[string]*store.Deployment{"base": {ProjectID: "base", TCPServices: pg}}}
-	svc := newService(n, stacks, deps)
+	svc := newService(t, n, stacks, deps)
 
 	done := make(chan error, 1)
 	go func() { done <- svc.Start() }()
