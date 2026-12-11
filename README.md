@@ -48,7 +48,7 @@ Déployez, surveillez et orchestrez vos services — avec une IA d'administratio
 - **Comptes et sécurité** : rôles administrateur et membre, droits vérifiés à chaque appel, tentatives de connexion limitées, journal d'audit.
 - **API** : contrat gRPC ([`api/proto`](api/proto)), servi aussi en Connect et gRPC-Web, avec des clients générés en TypeScript et en Dart.
 
-**Pas encore là** : retour arrière d'un déploiement, déploiement depuis Git, le stockage objet S3 en Marketplace (prévu avec RustFS et non MinIO, archivé, #115), assistant IA local, sauvegardes des applications, migration depuis les autres PaaS, droits par projet, et l'application mobile, dont seul le client d'API généré existe. Le détail, case par case, est dans la [matrice fonctionnelle](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) ; les choix d'architecture dans [`docs/decisions/`](docs/decisions/).
+**Pas encore là** : retour arrière d'un déploiement, déploiement depuis Git, le stockage objet S3 en Marketplace (prévu avec **RustFS** et non MinIO, archivé, `#115`), assistant IA local, sauvegardes des applications, migration depuis les autres PaaS, client d'API à distance (`forgenet-cli`), droits par projet, et l'application mobile, dont seul le client d'API généré existe. Le détail, case par case, est dans la [matrice fonctionnelle](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) ; les choix d'architecture dans [`docs/decisions/`](docs/decisions/).
 
 ---
 
