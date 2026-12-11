@@ -29,8 +29,9 @@ import (
 )
 
 // e2eCatalogDir est le catalogue d'essai partagé avec le test Playwright du
-// dashboard (web/e2e) : un seul template, « secret », dont le mot de passe est
-// tiré au hasard et dont la sonde de santé échoue sans lui.
+// dashboard (web/e2e). Ce test n'y prend que « secret », dont le mot de passe
+// est tiré au hasard et dont la sonde de santé échoue sans lui ; « base »,
+// une fausse base à port tcp, sert aux liaisons du dashboard.
 const e2eCatalogDir = "../../testdata/marketplace"
 
 // TestServer_E2E_MarketplaceInstall parcourt l'installation d'un template
