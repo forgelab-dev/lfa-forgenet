@@ -19,8 +19,14 @@ son mot de passe ; faites-le dans la base (`ALTER USER … PASSWORD …`).
 ## Se connecter depuis une autre application
 
 La base n'est jamais ouverte sur Internet : elle écoute sur le port 5432 de son
-conteneur (`tcp`). Une application du même serveur la joint une fois reliée à
-la base par l'administrateur, à l'adresse
+conteneur (`tcp`). Pour qu'une application la joigne, reliez-la dans le
+dashboard : page **Bases de données**, **Relier une application** sous cette
+installation, puis choisissez l'application et le service de son fichier
+Compose qui parle à la base (par exemple `web`). Seul ce service entre sur le
+réseau interne de la base ; le reste de l'application ne la voit pas. La page
+affiche aussi l'adresse à utiliser, et **Délier** retire l'accès.
+
+Une fois reliée, l'application la joint à l'adresse
 `postgres.<projet>.forgenet.internal`, où `<projet>` est le nom de
 l'installation :
 
