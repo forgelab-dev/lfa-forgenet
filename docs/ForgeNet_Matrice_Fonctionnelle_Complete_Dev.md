@@ -3,7 +3,7 @@
 **Base :** [ForgeNet_Document_de_Projet_v2.3.0.md](ForgeNet_Document_de_Projet_v2.3.0.md) — remplace/étend le §3 (Matrice des Fonctionnalités)
 **Portée :** architecture à 5 modules (§2) — Core Engine, Dashboard Web, Mobile, IA, Reverse Proxy — + Écosystème
 **Statut :** backlog exhaustif, sans priorisation de sprint (voir le document projet §3 pour le P0/P1/P2)
-**Révision :** 14 novembre 2026, état à la v0.3.0 (alpha)
+**Révision :** 11 décembre 2026, état à la v0.16.0 (alpha)
 
 **Lecture de l'état :** une case cochée est livrée dans une version publiée, notée en italique (*v0.1.0*, *v0.2.0*…). Une case vide suivie de « *en partie* » est commencée : la note dit ce qui existe. Une case vide suivie de « *prévu : #NN* » a son ticket ouvert. Les autres cases sont à faire.
 
@@ -34,7 +34,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 - [ ] **Déploiements Blue-Green et Canary** avec bascule de trafic progressive et rollback automatique sur échec de health check `🔓 CE`
 - [ ] Rollback vers une version précédente d'un déploiement (1 clic) `🔓 CE`
 - [ ] Gestion des volumes (création, montage, snapshot) `🔓 CE`
-- [ ] Gestion des réseaux Docker (isolation par projet/équipe) `🔓 CE` — *v0.1.0, en partie : un réseau par stack Compose, et le réseau `forgenet-edge` pour les seuls services publiés par un domaine (ADR-0008)*
+- [x] Gestion des réseaux Docker (isolation par projet/équipe) `🔓 CE` — *v0.1.0, en partie : un réseau par stack Compose, et le réseau `forgenet-edge` pour les seuls services publiés par un domaine (ADR-0008)* — *v0.1.0, #123 — réseau interne dédié par base, ServiceLinkService, réconciliation des réseaux au démarrage du serveur et liaison d'une application à une base depuis le dashboard*
 - [ ] Health checks configurables (HTTP, TCP, commande custom) avec auto-restart `🔓 CE` — *v0.1.0, en partie : l'état de chaque service, et ses health checks Compose, sont vérifiés à la fin du déploiement ; pas encore de redémarrage automatique*
 - [x] Applications relancées après un redémarrage du serveur : politique `restart: unless-stopped` donnée aux services qui n'en précisent pas `🔓 CE` — *v0.4.1 (#70) : ajoutée par un fichier complémentaire au moment de `up`, d'après le modèle résolu par Compose ; une valeur écrite (`restart:` ou `deploy.restart_policy`) est gardée, une tâche ponctuelle (`service_completed_successfully`) n'est pas relancée ; une stack déjà en place la reçoit à son prochain déploiement ; vérifié sur un VPS : redémarrage complet, applications de nouveau en ligne sans intervention (ADR-0012)*
 - [ ] Limites de ressources par conteneur (CPU, RAM, disque) et enforcement `🔓 CE`
@@ -61,7 +61,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 
 ### 1.4 Sécurité & Secrets
 - [ ] Intégration HashiCorp Vault (secrets de build/déploiement : tokens registry, clés API) `🔓 CE`
-- [ ] Chiffrement des variables d'environnement au repos `🔓 CE`
+- [x] Chiffrement des variables d'environnement au repos `🔓 CE` — *livré en v0.11.0 (#102, sealed : chiffrement AES-256-GCM en base via FORGENET_SECRET_KEY).*
 - [x] RBAC enforcement côté moteur (vérification systématique par appel, pas seulement côté UI) `🔓 CE` — *v0.1.0 : un même garde vérifie chaque appel gRPC, Connect et WebSocket*
 - [x] Audit log horodaté de toutes les actions sensibles (start/stop/deploy/delete), attribué à un utilisateur `🔓 CE` — *v0.1.0 : conteneurs, déploiements, stacks et domaines*
 - [ ] Scan de vulnérabilités des images (intégration Trivy, open-source) `🔓 CE`
@@ -106,7 +106,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 ## 2. Dashboard Web (React + Vite + Tailwind)
 
 ### 2.1 Marketplace / App Store
-- [ ] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *#12 ; format des templates et règles de sécurité fixés par l'[ADR-0018](decisions/0018-format-des-templates-marketplace.md) (#111) ; API du catalogue et installation par le serveur faites avec #116 ([ADR-0019](decisions/0019-valeurs-des-installations-du-marketplace.md)) ; page du dashboard faite avec #116 (catalogue, formulaire d’installation, mots de passe générés montrés une fois), parcours testé de bout en bout avec Playwright (`web/e2e/`) ; restent les templates eux-mêmes (#112 à #115)*
+- [x] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *livré entre v0.12.0 et v0.16.0 (#111, #116, #112 : catalogue embarqué, validation, formulaire dashboard, et 5 templates officiels : PostgreSQL, MySQL, Valkey, Gitea, Uptime Kuma)*
 - [ ] Soumission de template par la communauté `🔓 CE`
 - [ ] Notation/avis sur les templates `🔓 CE`
 - [ ] **SDK d'extension** (plugins tiers : actions custom, nouvelles intégrations, hooks de déploiement) `🔓 CE`
@@ -122,7 +122,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 
 ### 2.3 Gestionnaire de Fichiers & Bases de Données
 - [ ] Explorateur de fichiers par conteneur/volume (upload/download/édition) `🔓 CE`
-- [ ] Provisioning BDD en un clic (Postgres, MySQL, MongoDB, Redis) `🔓 CE`
+- [x] Provisioning BDD en un clic (Postgres, MySQL, MongoDB, Redis) `🔓 CE` — *couvert par les templates Marketplace (PostgreSQL en v0.14.0, MySQL en v0.15.0, Valkey en v0.16.0) et la liaison réseau ServiceLinkService (v0.16.0).*
 - [ ] Client SQL/NoSQL intégré (requêtes, visualisation de tables) `🔓 CE`
 - [ ] Backup/restore manuel ou planifié par base `🔓 CE`
 
@@ -137,8 +137,8 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 ### 2.5 Gestion d'Équipe & RBAC
 - [ ] Rôles prédéfinis (Owner, Admin, Développeur, Lecture seule) `🔓 CE` — *v0.1.0, en partie : deux rôles, administrateur et membre (consultation)*
 - [ ] RBAC granulaire par projet/service `🔓 CE`
-- [x] Invitations par email `🔓 CE` — *v0.10.0 : page Équipe ; lien de 7 jours par e-mail, ou montré une fois à l'administrateur sans relais SMTP*
-- [x] Suspendre, fermer les sessions ou supprimer un compte `🔓 CE` — *#103 : page Équipe et `forgenet user suspend|resume|delete` ; la suspension ferme sessions, jetons d'API et liens ; suppression après avoir retapé le nom ; le serveur garde toujours un administrateur actif*
+- [x] Invitations par email `🔓 CE` — *v0.10.0 (#73) : page Équipe ; lien de 7 jours par e-mail, ou montré une fois à l'administrateur sans relais SMTP*
+- [x] Suspendre, fermer les sessions ou supprimer un compte `🔓 CE` — *v0.11.0 (#103) : page Équipe et `forgenet user suspend|resume|delete` ; la suspension ferme sessions, jetons d'API et liens ; suppression après avoir retapé le nom ; le serveur garde toujours un administrateur actif*
 - [ ] Journal d'activité par membre `🔓 CE` — *v0.1.0, en partie : journal d'audit enregistré côté serveur, pas encore d'écran*
 - [ ] SSO/SAML `🏢 EE`
 - [ ] **Mode multi-tenant / marque blanche** : un intégrateur/MSP héberge ForgeNet et revend des instances à ses propres clients sous sa marque `🏢 EE`
@@ -169,8 +169,8 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 ### 2.9 Paramètres & Compte
 - [ ] Profil, tokens API, préférences de notification `🔓 CE` — *v0.6.0, en partie : la page « Mon compte » montre le nom, l'adresse et le rôle du compte ; l'adresse se change depuis #100 (voir plus bas), le nom et le rôle pas encore, et les jetons API comme les notifications restent à faire*
 - [x] Changer son mot de passe, dans le dashboard et en terminal (`user set-password`) `🔓 CE` — *v0.6.0 (#72) : page « Mon compte » (mot de passe actuel exigé, 8 caractères au moins), `forgenet user set-password` sur le serveur pour un mot de passe perdu ; les autres sessions et les jetons API du compte sont fermés, le changement est inscrit au journal d'audit*
-- [x] Changer l'adresse e-mail d'un compte, dans le dashboard et en terminal (`user set-email`) `🔓 CE` — *#100 : page « Mon compte » (mot de passe actuel exigé), page Équipe pour un autre compte, `forgenet user set-email` ; les liens partis vers l'ancienne adresse sont annulés, un compte invité est réinvité à la nouvelle, un avis part à l'ancienne avec un relais SMTP ; le journal d'audit ne garde pas les adresses*
-- [x] Envoi d'e-mails (SMTP) : lien à usage unique pour la première connexion de l'administrateur, mot de passe oublié `🔓 CE` — *v0.8.0 à v0.10.0 (#73, ADR-0014) : relais SMTP réglé par `install.sh --smtp-*`, page Réglages avec e-mail d'essai ; lien de première connexion à l'installation sans terminal (page `/acces`, `forgenet user login-link`) ; « Mot de passe oublié ? » sur l'écran de connexion, envoi en tâche de fond avec trois essais ; #102 (ADR-0015) : relais réglé depuis la page Réglages sans redémarrage, après un e-mail d'essai accepté, mot de passe chiffré en base (AES-256-GCM, `FORGENET_SECRET_KEY`), envoi coupé depuis la page, `install.sh --smtp-host` et « Revenir aux réglages du serveur » rendent la main à `.env` ; #101 (ADR-0016) : chaque e-mail en texte brut et en HTML aux couleurs du dashboard, logo joint par cid, aucune ressource distante*
+- [x] Changer l'adresse e-mail d'un compte, dans le dashboard et en terminal (`user set-email`) `🔓 CE` — *v0.11.0 (#100) : page « Mon compte » (mot de passe actuel exigé), page Équipe pour un autre compte, `forgenet user set-email` ; les liens partis vers l'ancienne adresse sont annulés, un compte invité est réinvité à la nouvelle, un avis part à l'ancienne avec un relais SMTP ; le journal d'audit ne garde pas les adresses*
+- [x] Envoi d'e-mails (SMTP) : lien à usage unique pour la première connexion de l'administrateur, mot de passe oublié `🔓 CE` — *v0.8.0 à v0.10.0 (#73, ADR-0014) : relais SMTP réglé par `install.sh --smtp-*`, page Réglages avec e-mail d'essai ; lien de première connexion à l'installation sans terminal (page `/acces`, `forgenet user login-link`) ; « Mot de passe oublié ? » sur l'écran de connexion, envoi en tâche de fond avec trois essais ; v0.11.0 (#102, ADR-0015) : relais réglé depuis la page Réglages sans redémarrage, après un e-mail d'essai accepté, mot de passe chiffré en base (AES-256-GCM, `FORGENET_SECRET_KEY`), envoi coupé depuis la page, `install.sh --smtp-host` et « Revenir aux réglages du serveur » rendent la main à `.env` ; v0.11.0 (#101, ADR-0016) : chaque e-mail en texte brut et en HTML aux couleurs du dashboard, logo joint par cid, aucune ressource distante*
 - [ ] Thème clair/sombre `🔓 CE`
 - [ ] Localisation FR/EN `🔓 CE`
 - [ ] Personnalisation de marque (logo, couleurs, domaine du dashboard) pour usage marque blanche `🏢 EE`
