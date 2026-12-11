@@ -48,7 +48,7 @@ Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *
 - **Accounts and security**: admin and member roles, permissions checked on every call, rate-limited sign-in, audit log.
 - **API**: gRPC contract ([`api/proto`](api/proto)), also served over Connect and gRPC-Web, with generated TypeScript and Dart clients.
 
-**Not there yet**: deployment rollback, deploy from Git, the Marketplace templates (PostgreSQL, MySQL, Redis and MinIO in progress), local AI assistant, application backups, migration from other PaaS, CLI, per-project permissions, and the mobile app, of which only the generated API client exists. The item-by-item status is in the [feature matrix](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) (in French); architecture decisions are in [`docs/decisions/`](docs/decisions/) (in French).
+**Not there yet**: deployment rollback, deploy from Git, S3 object storage in the Marketplace (planned with **RustFS** rather than MinIO, archived, `#115`), local AI assistant, application backups, migration from other PaaS, per-project permissions, and the mobile app, of which only the generated API client exists. The item-by-item status is in the [feature matrix](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) (in French); architecture decisions are in [`docs/decisions/`](docs/decisions/) (in French).
 
 ---
 
