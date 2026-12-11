@@ -34,7 +34,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 - [ ] **Déploiements Blue-Green et Canary** avec bascule de trafic progressive et rollback automatique sur échec de health check `🔓 CE`
 - [ ] Rollback vers une version précédente d'un déploiement (1 clic) `🔓 CE`
 - [ ] Gestion des volumes (création, montage, snapshot) `🔓 CE`
-- [x] Gestion des réseaux Docker (isolation par projet/équipe) `🔓 CE` — *v0.1.0, en partie : un réseau par stack Compose, et le réseau `forgenet-edge` pour les seuls services publiés par un domaine (ADR-0008)* — *v0.1.0, #123 — réseau interne dédié par base, ServiceLinkService, réconciliation des réseaux au démarrage du serveur et liaison d'une application à une base depuis le dashboard*
+- [ ] Gestion des réseaux Docker (isolation par projet/équipe) `🔓 CE` — *v0.1.0, en partie : un réseau par stack Compose, et le réseau `forgenet-edge` pour les seuls services publiés par un domaine (ADR-0008)* — *v0.1.0, #123 — réseau interne dédié par base, ServiceLinkService, réconciliation des réseaux au démarrage du serveur et liaison d'une application à une base depuis le dashboard*
 - [ ] Health checks configurables (HTTP, TCP, commande custom) avec auto-restart `🔓 CE` — *v0.1.0, en partie : l'état de chaque service, et ses health checks Compose, sont vérifiés à la fin du déploiement ; pas encore de redémarrage automatique*
 - [x] Applications relancées après un redémarrage du serveur : politique `restart: unless-stopped` donnée aux services qui n'en précisent pas `🔓 CE` — *v0.4.1 (#70) : ajoutée par un fichier complémentaire au moment de `up`, d'après le modèle résolu par Compose ; une valeur écrite (`restart:` ou `deploy.restart_policy`) est gardée, une tâche ponctuelle (`service_completed_successfully`) n'est pas relancée ; une stack déjà en place la reçoit à son prochain déploiement ; vérifié sur un VPS : redémarrage complet, applications de nouveau en ligne sans intervention (ADR-0012)*
 - [ ] Limites de ressources par conteneur (CPU, RAM, disque) et enforcement `🔓 CE`
@@ -61,7 +61,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 
 ### 1.4 Sécurité & Secrets
 - [ ] Intégration HashiCorp Vault (secrets de build/déploiement : tokens registry, clés API) `🔓 CE`
-- [x] Chiffrement des variables d'environnement au repos `🔓 CE` — *livré en v0.11.0 (#102, sealed : chiffrement AES-256-GCM en base via FORGENET_SECRET_KEY).*
+- [x] Chiffrement des variables d'environnement au repos `🔓 CE` — *livré en v0.11.0 (#102, sealed : chiffrement AES-256-GCM en base via FORGENET_SECRET_KEY ; valeurs d'installations du Marketplace chiffrées de la même façon depuis la v0.13.0, #116, ADR-0019).*
 - [x] RBAC enforcement côté moteur (vérification systématique par appel, pas seulement côté UI) `🔓 CE` — *v0.1.0 : un même garde vérifie chaque appel gRPC, Connect et WebSocket*
 - [x] Audit log horodaté de toutes les actions sensibles (start/stop/deploy/delete), attribué à un utilisateur `🔓 CE` — *v0.1.0 : conteneurs, déploiements, stacks et domaines*
 - [ ] Scan de vulnérabilités des images (intégration Trivy, open-source) `🔓 CE`
@@ -106,7 +106,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 ## 2. Dashboard Web (React + Vite + Tailwind)
 
 ### 2.1 Marketplace / App Store
-- [x] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *livré entre v0.12.0 et v0.16.0 (#111, #116, #112 : catalogue embarqué, validation, formulaire dashboard, et 5 templates officiels : PostgreSQL, MySQL, Valkey, Gitea, Uptime Kuma)*
+- [x] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *livré entre v0.12.0 et v0.16.0 (#111, #116, #112, #113, #114, #123 : catalogue embarqué, validation, formulaire dashboard, et templates officiels PostgreSQL, MySQL, Valkey, Gitea, Uptime Kuma ; reste le stockage S3 avec RustFS #115)*
 - [ ] Soumission de template par la communauté `🔓 CE`
 - [ ] Notation/avis sur les templates `🔓 CE`
 - [ ] **SDK d'extension** (plugins tiers : actions custom, nouvelles intégrations, hooks de déploiement) `🔓 CE`
@@ -122,7 +122,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 
 ### 2.3 Gestionnaire de Fichiers & Bases de Données
 - [ ] Explorateur de fichiers par conteneur/volume (upload/download/édition) `🔓 CE`
-- [x] Provisioning BDD en un clic (Postgres, MySQL, MongoDB, Redis) `🔓 CE` — *couvert par les templates Marketplace (PostgreSQL en v0.14.0, MySQL en v0.15.0, Valkey en v0.16.0) et la liaison réseau ServiceLinkService (v0.16.0).*
+- [ ] Provisioning BDD en un clic (Postgres, MySQL, MongoDB, Redis) `🔓 CE` — *en partie : PostgreSQL (v0.14.0), MySQL (v0.15.0), Valkey compatible Redis (v0.16.0), liaison par ServiceLinkService (v0.16.0) ; MongoDB pas encore.*
 - [ ] Client SQL/NoSQL intégré (requêtes, visualisation de tables) `🔓 CE`
 - [ ] Backup/restore manuel ou planifié par base `🔓 CE`
 
