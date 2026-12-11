@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.16.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.15.0...v0.16.0) (2026-12-11)
+
+
+### Fonctionnalités
+
+* **api:** ServiceLinkService pour relier une application à une base ([ed27838](https://github.com/forgelab-dev/lfa-forgenet/commit/ed278389872dffadb1c6d772e4ec10e8bdb0b7d3))
+* **deploy:** brancher la base sur son réseau des services ([3c6b016](https://github.com/forgelab-dev/lfa-forgenet/commit/3c6b016454b2f319d458edc9ac957c90a1e78acd)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **docker:** réseau interne, retrait et liste des réseaux de ForgeNet ([e360d0e](https://github.com/forgelab-dev/lfa-forgenet/commit/e360d0e977c344f73efa2bf9ec63c54253103f78)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **marketplace:** transmettre les ports tcp du manifeste à l'installation ([6ba31cc](https://github.com/forgelab-dev/lfa-forgenet/commit/6ba31cc7356e0c4a518e3445688de79d4f3722d8)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **server:** réconcilier les réseaux des services au démarrage ([8771681](https://github.com/forgelab-dev/lfa-forgenet/commit/87716817942c1c27a20b7a81781b52e77fd7545d)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **servicenet:** relier le service d'une application à une base ([f8c52d6](https://github.com/forgelab-dev/lfa-forgenet/commit/f8c52d62ad7800a5f998580e18db891d3ad25332))
+* **servicenet:** réseau interne des services d'une base ([175ca98](https://github.com/forgelab-dev/lfa-forgenet/commit/175ca98637e7a41a9f12059c116c53d6b34cd667)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **store:** garder les applications reliées à une base ([57b0e80](https://github.com/forgelab-dev/lfa-forgenet/commit/57b0e80dadff6f0ac38a3e92557063bfc6a5a880))
+* **store:** garder les services tcp d'une installation du Marketplace ([1610e95](https://github.com/forgelab-dev/lfa-forgenet/commit/1610e9517032cc36828dfebfc9d5f0c7a1cf85dd)), closes [#123](https://github.com/forgelab-dev/lfa-forgenet/issues/123)
+* **templates:** add Gitea template ([5328fcc](https://github.com/forgelab-dev/lfa-forgenet/commit/5328fccbf68423362623b88aa90ecc2b1906e2e1))
+* **templates:** add Uptime Kuma template ([8979092](https://github.com/forgelab-dev/lfa-forgenet/commit/8979092b382a94c1a0a986fd8918b8fa89d452ee))
+* **templates:** add Valkey template ([450ccd4](https://github.com/forgelab-dev/lfa-forgenet/commit/450ccd4d445c11db96392112f7cde696dcca78b5))
+* **web:** relier une application à une base depuis le dashboard ([a56b047](https://github.com/forgelab-dev/lfa-forgenet/commit/a56b0471c891d0e2962af8f1fba6ce7446c297a0))
+
+
+### Corrections
+
+* **templates:** address Gitea review feedback ([de460e1](https://github.com/forgelab-dev/lfa-forgenet/commit/de460e1a2a0ac4e5073a70c5810630fde287ac55))
+* **templates:** clarify Uptime Kuma setup ([78178b9](https://github.com/forgelab-dev/lfa-forgenet/commit/78178b9b67a4a4ac1fed82384698fd100194c68f))
+
 ## [0.15.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.14.0...v0.15.0) (2026-12-07)
 
 
