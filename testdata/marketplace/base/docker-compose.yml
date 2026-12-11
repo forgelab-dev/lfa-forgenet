@@ -1,0 +1,13 @@
+# Template d'essai du test Playwright des liaisons (web/e2e) : un port tcp
+# déclaré au manifeste suffit pour que ForgeNet crée le réseau de la base et
+# y branche le service db. Rien n'écoute vraiment : le test vérifie le réseau.
+services:
+  db:
+    image: alpine:3.21
+    command: ["sleep", "3600"]
+    environment:
+      DB_PASSWORD: ${DB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$$DB_PASSWORD\""]
+      interval: 1s
+      retries: 20

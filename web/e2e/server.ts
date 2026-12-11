@@ -6,7 +6,7 @@
  * à chaque exécution et ne sont jamais affichés. Le catalogue est le template
  * d'essai partagé avec le test Go (testdata/marketplace). La fonction
  * renvoyée sert de globalTeardown : elle arrête le serveur par son PID et
- * retire la stack Docker installée par le test.
+ * retire les stacks Docker installées par les tests.
  */
 import { execFile, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -116,8 +116,9 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     throw err;
   });
 
-  // Nom unique par exécution : la stack se retrouve et se retire sans risque
-  // de toucher une installation existante.
+  // Nom unique par exécution : les stacks (lui, et e2e-app-… et e2e-db-… du
+  // test des liaisons) se retrouvent et se retirent sans risque de toucher une
+  // installation existante.
   const project = `e2e-${randomBytes(4).toString('hex')}`;
   process.env.FORGENET_E2E_URL = url;
   process.env.FORGENET_E2E_USER = 'admin';
@@ -129,14 +130,20 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       process.kill(server.pid, 'SIGTERM');
       await new Promise((r) => server.once('exit', r));
     }
-    await run('docker', [
-      'compose',
-      '-p',
-      `forgenet-${project}`,
-      'down',
-      '--volumes',
-      '--remove-orphans',
-    ]).catch(() => undefined);
+    // L'application reliée d'abord, la base ensuite, puis le réseau que
+    // ForgeNet a créé pour elle hors de Compose (ADR-0018).
+    const [app, db] = ['e2e-app-', 'e2e-db-'].map((prefix) => project.replace(/^e2e-/, prefix));
+    for (const p of [project, app, db]) {
+      await run('docker', [
+        'compose',
+        '-p',
+        `forgenet-${p}`,
+        'down',
+        '--volumes',
+        '--remove-orphans',
+      ]).catch(() => undefined);
+    }
+    await run('docker', ['network', 'rm', `forgenet-svc-${db}`]).catch(() => undefined);
     await rm(dir, { recursive: true, force: true });
   };
 }

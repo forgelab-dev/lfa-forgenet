@@ -1,0 +1,18 @@
+schema: 1
+name: Base de bout en bout
+description: Une fausse base qui déclare un port tcp, pour essayer les liaisons.
+category: database
+version: "1"
+service: db
+license: MIT
+homepage: https://example.org
+variables:
+  - name: DB_PASSWORD
+    label: Mot de passe de la base
+    secret: true
+    generate: 24
+ports:
+  - service: db
+    port: 5432
+    protocol: tcp
+    description: Connexions des applications reliées

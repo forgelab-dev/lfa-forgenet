@@ -100,7 +100,12 @@ test('installer un template et ne voir son mot de passe qu’une fois', async ({
 
   // Déploiements : l'application est rattachée au template.
   await page.getByRole('link', { name: 'Voir l’application dans Déploiements' }).click();
-  await expect(page.getByText('Marketplace : secret', { exact: false })).toBeVisible();
+  // Sa ligne seulement : le test des liaisons installe aussi « secret ».
+  const row = page
+    .getByRole('list', { name: 'Applications' })
+    .getByRole('listitem')
+    .filter({ hasText: project });
+  await expect(row.getByText('Marketplace : secret', { exact: false })).toBeVisible();
   await expect(page.getByText(project, { exact: true }).first()).toBeVisible();
   await shot('4-deploiements');
   expect(await page.content()).not.toContain(secret);
