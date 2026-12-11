@@ -20,8 +20,15 @@ du service.
 
 ## Connexion depuis une autre application
 
-MySQL n'expose pas directement son port sur Internet. Les applications reliées
-à la même infrastructure ForgeNet peuvent utiliser les paramètres suivants :
+MySQL n'est jamais ouvert sur Internet : il écoute sur le port 3306 de son
+conteneur (`tcp`). Pour qu'une application le joigne, reliez-la dans le
+dashboard : page **Bases de données**, **Relier une application** sous cette
+installation, puis choisissez l'application et le service de son fichier
+Compose qui parle à la base (par exemple `web`). Seul ce service entre sur le
+réseau interne de la base ; le reste de l'application ne la voit pas. La page
+affiche aussi l'adresse à utiliser, et **Délier** retire l'accès.
+
+Une fois reliée, l'application utilise les paramètres suivants :
 
 - **Hôte :** `mysql.<projet>.forgenet.internal`
 - **Port :** `3306`
