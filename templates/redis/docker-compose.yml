@@ -1,0 +1,22 @@
+services:
+  valkey:
+    image: valkey/valkey:9.2.2
+    restart: unless-stopped
+    stop_grace_period: 1m
+    environment:
+      VALKEY_PASSWORD: ${VALKEY_PASSWORD}
+    command:
+      - /bin/sh
+      - -c
+      - exec valkey-server --requirepass "$${VALKEY_PASSWORD}" --appendonly yes
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "VALKEYCLI_AUTH=\"$${VALKEY_PASSWORD}\" valkey-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+volumes:
+  data:

@@ -1,0 +1,25 @@
+schema: 1
+name: Valkey
+description: Cache et magasin de données en mémoire compatible avec le protocole Redis.
+category: cache
+version: "9.2.2"
+service: valkey
+license: BSD-3-Clause
+homepage: https://valkey.io
+
+variables:
+  - name: VALKEY_PASSWORD
+    label: Mot de passe d'accès
+    help: Secret utilisé par les applications pour se connecter à Valkey.
+    secret: true
+    generate: 32
+
+ports:
+  - service: valkey
+    port: 6379
+    protocol: tcp
+    description: Connexions internes des applications au cache
+
+volumes:
+  - name: data
+    description: Données persistantes de Valkey
