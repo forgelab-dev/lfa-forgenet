@@ -94,9 +94,7 @@ export const navigation: SectionGroup[] = [
         path: '/bases-de-donnees',
         label: 'Bases de données',
         icon: Database,
-        upcoming: true,
-        summary:
-          'Créer une base PostgreSQL, MySQL, MongoDB ou Redis, puis la sauvegarder et la restaurer.',
+        summary: 'Les bases installées depuis le Marketplace, et les applications qu’on y relie.',
       },
     ],
   },
