@@ -13,6 +13,7 @@ import { TemplatePage } from '../features/marketplace/TemplatePage';
 import { useSession } from '../features/auth/session';
 import { SessionProvider } from '../features/auth/SessionProvider';
 import { ContainersPage } from '../features/containers/ContainersPage';
+import { DatabasesPage } from '../features/databases/DatabasesPage';
 import { DeploymentsPage } from '../features/deployments/DeploymentsPage';
 import { DomainsPage } from '../features/domains/DomainsPage';
 import { MonitoringPage } from '../features/monitoring/MonitoringPage';
@@ -99,6 +100,7 @@ function SessionGate() {
             <Route path="/marketplace" component={MarketplacePage} />
             <Route path="/marketplace/:id" component={TemplatePage} />
             <Route path="/domaines" component={DomainsPage} />
+            <Route path="/bases-de-donnees" component={DatabasesPage} />
             <Route path="/compte" component={AccountPage} />
             <Route path="/equipe" component={TeamPage} />
             <Route path="/reglages" component={SettingsPage} />

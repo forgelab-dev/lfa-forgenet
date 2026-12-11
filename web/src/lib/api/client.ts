@@ -15,6 +15,7 @@ import { DomainService } from '../../gen/forgenet/v1/domain_pb';
 import { MailService } from '../../gen/forgenet/v1/mail_pb';
 import { MarketplaceService } from '../../gen/forgenet/v1/marketplace_pb';
 import { MetricsService } from '../../gen/forgenet/v1/metrics_pb';
+import { ServiceLinkService } from '../../gen/forgenet/v1/servicelink_pb';
 import { TeamService } from '../../gen/forgenet/v1/team_pb';
 import { UpdateService } from '../../gen/forgenet/v1/update_pb';
 
@@ -89,6 +90,7 @@ export interface ApiClients {
   mail: Client<typeof MailService>;
   marketplace: Client<typeof MarketplaceService>;
   metrics: Client<typeof MetricsService>;
+  serviceLinks: Client<typeof ServiceLinkService>;
   team: Client<typeof TeamService>;
   updates: Client<typeof UpdateService>;
 }
@@ -102,6 +104,7 @@ export function createApiClients(transport: Transport): ApiClients {
     mail: createClient(MailService, transport),
     marketplace: createClient(MarketplaceService, transport),
     metrics: createClient(MetricsService, transport),
+    serviceLinks: createClient(ServiceLinkService, transport),
     team: createClient(TeamService, transport),
     updates: createClient(UpdateService, transport),
   };

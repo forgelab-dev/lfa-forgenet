@@ -208,11 +208,9 @@ describe('App', () => {
     const server = fakeServer();
     server.tokens.add('jeton-conserve');
     storeSession('jeton-conserve');
-    renderApp(server, '/bases-de-donnees');
+    renderApp(server, '/assistant');
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Bases de données' })
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Assistant' })).toBeInTheDocument();
     expect(screen.getByText('En cours de construction')).toBeInTheDocument();
   });
 
