@@ -1,0 +1,36 @@
+schema: 1
+name: RustFS
+description: Stockage objet compatible S3 pour conserver et partager des fichiers.
+category: storage
+version: "1.0.7"
+service: rustfs
+license: Apache-2.0
+homepage: https://rustfs.com
+
+variables:
+  - name: RUSTFS_ACCESS_KEY
+    label: Clé d'accès
+    help: Identifiant principal pour accéder au stockage S3.
+    secret: true
+    generate: 32
+
+  - name: RUSTFS_SECRET_KEY
+    label: Clé secrète
+    help: Clé secrète associée à l'identifiant d'accès.
+    secret: true
+    generate: 32
+
+ports:
+  - service: rustfs
+    port: 9000
+    protocol: http
+    description: API compatible S3
+
+  - service: rustfs
+    port: 9001
+    protocol: http
+    description: Console d'administration Web
+
+volumes:
+  - name: rustfs_data
+    description: Données persistantes du stockage objet RustFS.
