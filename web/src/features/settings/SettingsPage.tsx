@@ -28,6 +28,7 @@ import { MailSource, MailTLS, type GetMailStatusResponse } from '../../gen/forge
 import { describeError } from '../../lib/api/errors';
 import { useRequest } from '../../lib/useRequest';
 import { useApi, useCurrentUser } from '../auth/session';
+import { Row } from './Row';
 import {
   canKeepPassword,
   checkRelayForm,
@@ -658,18 +659,6 @@ function RelayFormPanel({
         </Button>
       </div>
     </form>
-  );
-}
-
-function Row({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs text-iron-300">{label}</dt>
-      {/* Une adresse ou un hôte se coupe n'importe où ; une phrase, entre les mots. */}
-      <dd className={`mt-0.5 text-iron-100 ${mono ? 'break-all font-mono' : 'break-words'}`}>
-        {value}
-      </dd>
-    </div>
   );
 }
 
