@@ -461,6 +461,35 @@ type MailSettingsStore interface {
 	DeleteMailSettings(ctx context.Context) (bool, error)
 }
 
+// Telemetry est l'activation de la télémétrie opt-in (ADR-0017). Elle
+// n'existe en base que tant que la télémétrie est activée.
+type Telemetry struct {
+	// InstallID est l'identifiant tiré au hasard à l'activation : 32
+	// caractères hexadécimaux, qui ne dérivent de rien.
+	InstallID string
+	// EnabledBy est l'identifiant du compte qui a activé ; vide quand
+	// l'activation vient de la ligne de commande (install.sh).
+	EnabledBy string
+	EnabledAt time.Time
+	// LastSentAt est le dernier envoi réussi ; nil avant le premier.
+	LastSentAt *time.Time
+}
+
+// TelemetryStore garde l'activation de la télémétrie.
+type TelemetryStore interface {
+	// GetTelemetry renvoie ErrNotFound tant que la télémétrie est désactivée.
+	GetTelemetry(ctx context.Context) (*Telemetry, error)
+	// EnableTelemetry enregistre l'activation et renvoie true ; déjà
+	// activée, elle garde l'identifiant en place et renvoie false.
+	EnableTelemetry(ctx context.Context, t *Telemetry) (bool, error)
+	// DisableTelemetry efface l'activation, identifiant compris, et renvoie
+	// l'identifiant effacé ; vide s'il n'y avait rien.
+	DisableTelemetry(ctx context.Context) (string, error)
+	// MarkTelemetrySent note un envoi réussi, seulement si installID est
+	// toujours l'identifiant en place.
+	MarkTelemetrySent(ctx context.Context, installID string, at time.Time) error
+}
+
 // Store est l'interface globale du registre de persistance.
 type Store interface {
 	Users() UserStore
@@ -471,6 +500,7 @@ type Store interface {
 	ServiceLinks() ServiceLinkStore
 	ActionTokens() ActionTokenStore
 	MailSettings() MailSettingsStore
+	Telemetry() TelemetryStore
 	Ping(ctx context.Context) error
 	Close() error
 }
