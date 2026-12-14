@@ -100,6 +100,10 @@ FORGENET_SMTP_HOST, _PORT, _USER, _FROM, _PASSWORD.
 EOF
 }
 
+# has_terminal dit si une question peut être posée, même quand le script
+# arrive par un tube.
+has_terminal() { [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; }
+
 need_value() { [ $# -ge 2 ] || die "l'option $1 attend une valeur (voir --help)"; }
 
 while [ $# -gt 0 ]; do
@@ -387,7 +391,7 @@ write_smtp() {
 	if [ -n "$SMTP_USER" ]; then
 		password="${FORGENET_SMTP_PASSWORD-}"
 		if [ -z "$password" ]; then
-			if ! { [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; }; then
+			if ! has_terminal; then
 				die "pas de terminal : passez le mot de passe du relais dans FORGENET_SMTP_PASSWORD"
 			fi
 			printf 'Mot de passe du relais SMTP (%s) : ' "$SMTP_USER" >/dev/tty
@@ -497,7 +501,7 @@ create_admin() {
 	info "Création du premier administrateur"
 
 	local interactive=0
-	if [ -r /dev/tty ] && [ -w /dev/tty ] && (: </dev/tty) 2>/dev/null; then
+	if has_terminal; then
 		interactive=1
 	fi
 	if [ -z "$ADMIN_USER" ]; then
