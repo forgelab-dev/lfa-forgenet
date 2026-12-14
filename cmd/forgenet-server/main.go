@@ -32,6 +32,7 @@ import (
 	"github.com/forgelab-dev/lfa-forgenet/internal/servicenet"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store/sqlite"
+	"github.com/forgelab-dev/lfa-forgenet/internal/telemetry"
 	"github.com/forgelab-dev/lfa-forgenet/internal/transport/connectapi"
 	transportGRPC "github.com/forgelab-dev/lfa-forgenet/internal/transport/grpc"
 	transportHTTP "github.com/forgelab-dev/lfa-forgenet/internal/transport/http"
@@ -83,6 +84,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	if len(args) > 0 && args[0] == "mail" {
 		return runMail(ctx, args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "telemetry" {
+		return runTelemetry(ctx, args[1:], stdout)
+	}
 
 	flags := flag.NewFlagSet("forgenet-server", flag.ContinueOnError)
 	var (
@@ -100,7 +104,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	// jamais démarrer le serveur : lancé dans le conteneur (docker exec), il
 	// en ouvrirait un second à côté de celui qui tourne.
 	if flags.NArg() > 0 {
-		return usageError(fmt.Sprintf("commande inconnue : %s (commandes : user, update, mail ; sans commande, le serveur démarre)",
+		return usageError(fmt.Sprintf("commande inconnue : %s (commandes : user, update, mail, telemetry ; sans commande, le serveur démarre)",
 			flags.Arg(0)))
 	}
 
@@ -261,6 +265,14 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		return fmt.Errorf("catalogue du Marketplace : %w", err)
 	}
 	marketplaceAPI := transportGRPC.NewMarketplaceServiceServer(catalog, deployments, logger)
+	// Télémétrie opt-in (ADR-0017) : le service tourne toujours, mais
+	// n'envoie rien tant qu'un administrateur ne l'a pas activée.
+	telemetryClient, err := telemetry.NewClient(cfg.Telemetry.Endpoint, nil)
+	if err != nil {
+		return err
+	}
+	telemetryService := telemetry.NewService(db.Telemetry(), telemetryClient, auditor, logger)
+	telemetryAPI := transportGRPC.NewTelemetryServiceServer(telemetryService, logger)
 	serviceLinkAPI := transportGRPC.NewServiceLinkServiceServer(serviceNetworks, logger)
 	for _, registrar := range []grpc.ServiceRegistrar{grpcServer.GRPCServer(), connectAPI.Registrar()} {
 		forgenetv1.RegisterAuthServiceServer(registrar, authAPI)
@@ -273,6 +285,7 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		forgenetv1.RegisterUpdateServiceServer(registrar, updateAPI)
 		forgenetv1.RegisterMarketplaceServiceServer(registrar, marketplaceAPI)
 		forgenetv1.RegisterServiceLinkServiceServer(registrar, serviceLinkAPI)
+		forgenetv1.RegisterTelemetryServiceServer(registrar, telemetryAPI)
 	}
 	connectAPI.Mount(httpServer.Mux())
 
@@ -309,6 +322,7 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		{name: "déploiements", transport: deployments},
 		{name: "relevé des mesures", transport: recorder},
 		{name: "envoi d'e-mails", transport: outbox},
+		{name: "télémétrie", transport: telemetryService},
 	}
 	if cfg.Updates.Check {
 		servers = append(servers, server{name: "vérification des mises à jour", transport: checker})
