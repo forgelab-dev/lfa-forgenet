@@ -1,0 +1,71 @@
+syntax = "proto3";
+
+package forgenet.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/forgelab-dev/lfa-forgenet/pkg/gen/forgenet/v1;forgenetv1";
+
+// --- MODELS ---
+
+// TelemetryMessage est le message exact que la télémétrie envoie une fois
+// par jour (ADR-0017), et rien d'autre.
+message TelemetryMessage {
+  int32 schema = 1;
+  // Identifiant tiré au hasard à l'activation ; vide tant que la télémétrie
+  // est désactivée.
+  string id = 2;
+  string version = 3;
+  string arch = 4;
+}
+
+// --- REQUEST / RESPONSE MESSAGES ---
+
+message GetTelemetryStatusRequest {}
+
+message GetTelemetryStatusResponse {
+  bool enabled = 1;
+  // Le message exact qui part, pour l'afficher avant l'activation.
+  TelemetryMessage message = 2;
+  // Adresse du point de collecte qui reçoit le message.
+  string endpoint = 3;
+  // Absente tant que la télémétrie est désactivée.
+  google.protobuf.Timestamp enabled_at = 4;
+  // Dernier envoi réussi ; absent avant le premier.
+  google.protobuf.Timestamp last_sent_at = 5;
+}
+
+message EnableTelemetryRequest {}
+
+message EnableTelemetryResponse {
+  GetTelemetryStatusResponse status = 1;
+}
+
+message DisableTelemetryRequest {}
+
+message DisableTelemetryResponse {
+  GetTelemetryStatusResponse status = 1;
+  // Vrai si le point de collecte a reçu la demande d'effacement ; faux s'il
+  // était injoignable : l'identifiant s'y effacera après 90 jours sans
+  // message. La télémétrie est désactivée dans les deux cas.
+  bool forgotten = 2;
+}
+
+// --- SERVICE ---
+
+// TelemetryService active et désactive la télémétrie opt-in (ADR-0017).
+// Réservé aux administrateurs ; chaque changement est noté au journal
+// d'audit.
+service TelemetryService {
+  // GetTelemetryStatus dit si la télémétrie est activée, et montre le
+  // message exact et son destinataire.
+  rpc GetTelemetryStatus(GetTelemetryStatusRequest) returns (GetTelemetryStatusResponse);
+
+  // EnableTelemetry l'active et tire l'identifiant ; déjà activée, rien ne
+  // change.
+  rpc EnableTelemetry(EnableTelemetryRequest) returns (EnableTelemetryResponse);
+
+  // DisableTelemetry la désactive tout de suite, efface l'identifiant et
+  // demande son effacement au point de collecte.
+  rpc DisableTelemetry(DisableTelemetryRequest) returns (DisableTelemetryResponse);
+}
