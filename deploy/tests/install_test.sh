@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 #
 # Tests d'install.sh pour l'ADR-0014 (réglages SMTP, premier administrateur
-# sans terminal), sans root ni Docker : les fonctions sont chargées
-# (FORGENET_INSTALL_LIB=1) et écrivent dans un dossier temporaire ; compose est
-# remplacé par une doublure. Lancement : bash deploy/tests/install_test.sh
+# sans terminal) et l'ADR-0017 (statistiques d'usage), sans root ni Docker :
+# les fonctions sont chargées (FORGENET_INSTALL_LIB=1) et écrivent dans un
+# dossier temporaire ; compose est remplacé par une doublure. Lancement :
+# bash deploy/tests/install_test.sh
 
 set -uo pipefail
 
@@ -137,6 +138,124 @@ check "rien à effacer : pas de redémarrage" "$(grep -c '^restart server$' "$WO
 
 smtp_choice
 check "sans --smtp-host, les réglages du dashboard restent" "$([ -e "$WORK/appels" ] && cat "$WORK/appels")" ""
+
+# --- Statistiques d'usage (ADR-0017) ----------------------------------------
+
+# Le scénario crée l'administrateur puis règle les statistiques, comme main.
+# La doublure de compose répond comme « forgenet-server telemetry » : ETAT est
+# le réglage en place, ANCIEN=1 un serveur d'avant la commande, PANNE=1 un
+# changement refusé.
+cat >"$WORK/statistiques.sh" <<'EOF'
+. "$SCRIPT" "$@"
+compose() {
+	printf '%s\n' "$*" >>"$APPELS"
+	case "$*" in
+	*"user create --username"*) cat >/dev/null ;;
+	*"login-link"*) echo "lien" ;;
+	*"telemetry "*)
+		if [ "${ANCIEN:-0}" = 1 ]; then echo "commande inconnue : telemetry" >&2; return 2; fi
+		case "$*" in
+		*" status") echo "Télémétrie ${ETAT:-désactivée}" ;;
+		*)
+			if [ "${PANNE:-0}" = 1 ]; then echo "base verrouillée" >&2; return 1; fi
+			echo "MESSAGE-EXACT"
+			;;
+		esac
+		;;
+	esac
+}
+create_admin
+apply_telemetry_choice
+echo "SUITE"
+EOF
+
+# prepare_stats remet le dossier à l'état d'un serveur neuf, ou déjà installé
+# si DEJA=1, et efface les traces du scénario précédent.
+prepare_stats() {
+	rm -f "$WORK/install/.admin-created" "$WORK/install/premier-acces" "$WORK/appels"
+	: >"$WORK/install/.env"
+	: >"$WORK/appels"
+	[ "${DEJA:-0}" != 1 ] || echo chef >"$WORK/install/.admin-created"
+	export FORGENET_INSTALL_LIB=1 FORGENET_DIR="$WORK/install" APPELS="$WORK/appels" SCRIPT
+	export FORGENET_ADMIN_USER=chef FORGENET_ADMIN_EMAIL=chef@exemple.org
+}
+
+# stats lance le scénario sans terminal, comme sous cloud-init.
+stats() (
+	prepare_stats
+	setsid -w bash "$WORK/statistiques.sh" "$@" </dev/null >"$WORK/out" 2>&1
+)
+
+# stats_tty le lance dans un faux terminal (script, de util-linux) : $1 est
+# tapé après les deux saisies du mot de passe ; la fin de l'entrée vaut Ctrl-D.
+stats_tty() (
+	prepare_stats
+	saisie="$1"
+	shift
+	[ "${DEJA:-0}" = 1 ] || saisie="motdepasse\nmotdepasse\n$saisie"
+	printf '%b' "$saisie" |
+		script -qec "bash $(printf '%q ' "$WORK/statistiques.sh" "$@")" /dev/null >"$WORK/out" 2>&1
+)
+
+# changes donne les changements demandés au serveur : « on », « off » ou rien.
+changes() { sed -n 's/^exec -T server forgenet-server telemetry \(on\|off\)$/\1/p' "$WORK/appels" | tr -d '\n'; }
+seen() { grep -c -- "$1" "$WORK/out"; }
+
+for reponse in o O oui OUI y Yes ' o '; do
+	stats_tty "$reponse\n"
+	check "réponse « $reponse » : activées" "$(changes)" "on"
+done
+check "le message exact est montré" "$(seen MESSAGE-EXACT)" "1"
+check "la question vient après la création du compte" \
+	"$(sed -n 's/.*\(user create\|telemetry on\).*/\1/p' "$WORK/appels" | tr '\n' ',')" "user create,telemetry on,"
+
+for reponse in '' n non ok 1; do
+	stats_tty "$reponse\n"
+	check "réponse « $reponse » : rien d'activé" "$(seen 'Activer ? \[o/N\]'):$(changes):$(seen SUITE)" "1::1"
+done
+
+stats_tty ''
+check "Ctrl-D vaut non, l'installation continue" "$(seen 'Activer ? \[o/N\]'):$(changes):$(seen SUITE)" "1::1"
+
+stats
+check "sans terminal : ni question ni activation" "$(seen 'Activer ?'):$(changes):$(seen SUITE)" "0::1"
+
+stats --telemetry on
+check "--telemetry on sans terminal" "$(changes):$(seen MESSAGE-EXACT)" "on:1"
+
+FORGENET_TELEMETRY=on stats
+check "FORGENET_TELEMETRY=on sans terminal" "$(changes)" "on"
+
+stats_tty '' --telemetry on
+check "--telemetry on : pas de question" "$(seen 'Activer ?'):$(changes)" "0:on"
+
+stats_tty 'o\n' --telemetry off
+check "--telemetry off : pas de question, rien d'activé" "$(seen 'Activer ?'):$(changes):$(seen SUITE)" "0::1"
+
+DEJA=1 stats_tty 'o\n'
+check "script relancé : le réglage en place n'est ni demandé ni changé" "$(seen 'Activer ?'):$(changes):$(seen SUITE)" "0::1"
+
+DEJA=1 ETAT=activée stats --telemetry off
+check "script relancé avec --telemetry off : coupées" "$(changes)" "off"
+
+ANCIEN=1 stats_tty 'o\n'
+check "serveur d'avant la commande : pas de question, pas d'erreur" \
+	"$(seen 'Activer ?'):$(seen 'commande inconnue'):$(seen SUITE)" "0:0:1"
+
+ANCIEN=1 stats --telemetry on
+check "serveur d'avant la commande : --telemetry on prévient et continue" \
+	"$(seen 'commande inconnue'):$(seen '/!\\.*non réglées'):$(seen SUITE)" "1:1:1"
+
+PANNE=1 stats --telemetry on
+check "activation refusée : l'installation continue" "$(seen 'base verrouillée'):$(seen '/!\\.*non réglées'):$(seen SUITE)" "1:1:1"
+
+# refus lance le script avec des options qui doivent l'arrêter avant tout.
+refus() { FORGENET_INSTALL_LIB=1 bash "$SCRIPT" "$@" </dev/null >"$WORK/out" 2>&1 && echo accepté || echo refusé; }
+check "--telemetry peut-être" "$(refus --telemetry peut-être):$(seen 'on ou off')" "refusé:1"
+check "--telemetry vide" "$(refus --telemetry ''):$(seen 'on ou off')" "refusé:1"
+check "--telemetry avec --update" "$(refus --update --telemetry on):$(seen 'Réglages')" "refusé:1"
+check "--telemetry avec --restore" "$(refus --restore hier --telemetry on):$(seen 'Réglages')" "refusé:1"
+check "FORGENET_TELEMETRY vide : comme absente" "$(FORGENET_TELEMETRY='' refus --update)" "accepté"
 
 printf '\n%d vérifications, %d en échec\n' "$((pass + fail))" "$fail"
 [ "$fail" -eq 0 ]
