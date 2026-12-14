@@ -23,7 +23,7 @@ variables:
 ports:
   - service: rustfs
     port: 9000
-    protocol: http
+    protocol: tcp
     description: API compatible S3
 
   - service: rustfs

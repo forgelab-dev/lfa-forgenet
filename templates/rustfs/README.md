@@ -20,17 +20,32 @@ Les deux variables sont obligatoires et doivent rester confidentielles.
 
 ## Connexion depuis une application
 
-Depuis une autre application du réseau interne ForgeNet, utilisez les paramètres suivants :
+Pour qu'une application puisse accéder à RustFS, reliez-la dans le dashboard : page **Bases de données**, **Relier une application** sous cette installation, puis choisissez l'application et le service de son fichier Compose qui doit accéder au stockage. La page affiche également l'adresse à utiliser. **Délier** permet de retirer cet accès.
 
-- **Endpoint S3 :** `http://rustfs:9000`
+Une fois reliée, l'application se connecte avec les paramètres suivants :
+
+- **Hôte :** `rustfs.<nom>.forgenet.internal`
+- **Port :** `9000`
 - **Access Key :** valeur de `RUSTFS_ACCESS_KEY`
 - **Secret Key :** valeur de `RUSTFS_SECRET_KEY`
 - **Région :** `us-east-1`
 - **Bucket :** nom du bucket créé dans RustFS.
+- **Protocole :** S3
 
-L'application cliente doit être connectée au même réseau Docker que le service RustFS pour pouvoir utiliser cet endpoint.
+Configurez votre client S3 pour utiliser cette adresse plutôt que l'endpoint par défaut d'AWS.
 
-Configurez votre client S3 pour utiliser cet endpoint plutôt que celui d'AWS.
+## Console Web
+
+Pour accéder à la console d'administration, reliez le service à un domaine depuis la page **Domaines** du dashboard.
+
+Ouvrez ensuite le domaine configuré en ajoutant le chemin `/rustfs/console/`.
+
+Connectez-vous avec les identifiants suivants :
+
+- **Compte :** valeur de `RUSTFS_ACCESS_KEY`
+- **Clé :** valeur de `RUSTFS_SECRET_KEY`
+
+La console est accessible à l'adresse `/rustfs/console/`. La racine du service ne constitue pas la page d'administration.
 
 ## Persistance
 
