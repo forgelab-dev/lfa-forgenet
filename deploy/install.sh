@@ -749,8 +749,9 @@ restore_backup() {
 	local dir="$RESTORE"
 	[[ "$dir" = /* ]] || dir="$INSTALL_DIR/sauvegardes/$dir"
 	dir="${dir%/}"
-	[ -f "$dir/forgenet.db" ] && [ -f "$dir/.env" ] ||
+	if [ ! -f "$dir/forgenet.db" ] || [ ! -f "$dir/.env" ]; then
 		die "$dir n'est pas une sauvegarde ForgeNet (forgenet.db et .env attendus) ; elles sont dans $INSTALL_DIR/sauvegardes"
+	fi
 	local image
 	image="$(docker inspect -f '{{.Config.Image}}' forgenet-server 2>/dev/null)" || die "conteneur forgenet-server introuvable"
 	VERSION="$(sed -n 's/^FORGENET_VERSION=//p' "$dir/.env" | head -n 1)"
