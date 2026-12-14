@@ -277,7 +277,7 @@ func TestServer_UnknownCommandDoesNotStart(t *testing.T) {
 			require.NoError(t, ctx.Err(), "le binaire n'aurait pas dû rester lancé")
 			assert.Equal(t, 2, exitCode(t, err))
 			assert.Contains(t, string(out), "forgenet-server : commande inconnue : "+unknown+" (")
-			assert.Contains(t, string(out), "user, update, mail")
+			assert.Contains(t, string(out), "user, update, mail, telemetry")
 			assert.NotContains(t, string(out), "démarrage de ForgeNet Server")
 		})
 	}
@@ -688,4 +688,56 @@ secrets:
 	out, code = run("mail")
 	assert.Equal(t, 1, code)
 	assert.Contains(t, out, "forgenet-server mail reset")
+}
+
+// La commande qu'install.sh lancera (ADR-0017). Le point de collecte est une
+// adresse locale fermée : rien ne part vers le vrai pendant les tests.
+func TestTelemetry_OnStatusOff(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "forgenet.db")
+	configFile := writeConfig(t, fmt.Sprintf(`database:
+  path: %q
+telemetry:
+  endpoint: https://127.0.0.1:1/v1/ping
+`, dbPath))
+	run := func(args ...string) (string, int) {
+		cmd := exec.Command(binPath, append(args, "--config", configFile)...)
+		out, err := cmd.CombinedOutput()
+		return string(out), exitCode(t, err)
+	}
+
+	out, code := run("telemetry", "status")
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "désactivée", "désactivée par défaut")
+
+	out, code = run("telemetry", "on")
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "https://127.0.0.1:1/v1/ping", "le destinataire est affiché")
+	assert.Regexp(t, `\{"schema":1,"id":"[0-9a-f]{32}","version":"[^"]+","arch":"[^"]+"\}`, out,
+		"le message exact est affiché")
+
+	out, code = run("telemetry", "status")
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "activée")
+
+	out, code = run("telemetry", "off")
+	require.Equal(t, 0, code, out)
+	assert.Contains(t, out, "désactivée")
+	assert.Contains(t, out, "90 jours", "le point de collecte injoignable est signalé")
+
+	db, err := sqlite.Open(context.Background(), config.DatabaseConfig{Path: dbPath, BusyTimeout: time.Second})
+	require.NoError(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.Telemetry().GetTelemetry(context.Background())
+	require.ErrorIs(t, err, store.ErrNotFound, "l'identifiant est effacé")
+	events, err := db.Audit().List(context.Background(), 10, 0)
+	require.NoError(t, err)
+	var actions []string
+	for _, e := range events {
+		actions = append(actions, e.Action)
+	}
+	assert.ElementsMatch(t, []string{"telemetry.enable", "telemetry.disable"}, actions)
+
+	out, code = run("telemetry", "maybe")
+	assert.NotEqual(t, 0, code)
+	assert.Contains(t, out, "status|on|off")
 }
