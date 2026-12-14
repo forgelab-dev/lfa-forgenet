@@ -15,7 +15,8 @@
 #   2. installe Docker depuis le dépôt officiel s'il manque (clé vérifiée) ;
 #   3. écrit /opt/forgenet : docker-compose.yml, Caddyfile.base et .env (0600),
 #      avec une clé de session aléatoire et le groupe du socket Docker ;
-#   4. démarre le serveur et Caddy, puis crée le premier administrateur ;
+#   4. démarre le serveur et Caddy, crée le premier administrateur, puis
+#      demande s'il faut activer les statistiques d'usage (non par défaut) ;
 #   5. installe la commande d'administration /usr/local/bin/forgenet et range
 #      une copie de ce script dans /opt/forgenet (forgenet update, restore).
 #
@@ -45,6 +46,8 @@ SMTP_PORT="${FORGENET_SMTP_PORT:-587}"
 SMTP_USER="${FORGENET_SMTP_USER-}"
 SMTP_FROM="${FORGENET_SMTP_FROM-}"
 SMTP_SET=0
+TELEMETRY="${FORGENET_TELEMETRY-}"
+ADMIN_CREATED=0
 [ -n "${FORGENET_SMTP_HOST+x}" ] && SMTP_SET=1
 [ -n "${FORGENET_DOMAIN+x}" ] && DOMAIN_SET=1
 [ -n "${FORGENET_ACME_EMAIL+x}" ] && EMAIL_SET=1
@@ -89,14 +92,19 @@ Usage : sudo bash install.sh [options]
                       de première connexion : envoyé à cette adresse si un
                       relais SMTP est réglé, sinon écrit dans
                       /opt/forgenet/premier-acces (root seul).
+  --telemetry on|off  Active ou coupe les statistiques d'usage sans poser la
+                      question (ADR-0017). Sans cette option, elle est posée
+                      une fois, après la création de l'administrateur ; sans
+                      terminal, elles restent désactivées. Se change ensuite
+                      dans la page Réglages.
   --dir CHEMIN        Dossier d'installation (défaut : /opt/forgenet).
   --source DOSSIER    Prendre docker-compose.yml et Caddyfile.base dans ce
                       dossier au lieu de les télécharger (tests, hors ligne).
   -h, --help          Cette aide.
 
 Les mêmes réglages sont lus dans FORGENET_DOMAIN, FORGENET_ACME_EMAIL,
-FORGENET_VERSION, FORGENET_ADMIN_USER, FORGENET_ADMIN_EMAIL, FORGENET_DIR et
-FORGENET_SMTP_HOST, _PORT, _USER, _FROM, _PASSWORD.
+FORGENET_VERSION, FORGENET_ADMIN_USER, FORGENET_ADMIN_EMAIL, FORGENET_DIR,
+FORGENET_TELEMETRY et FORGENET_SMTP_HOST, _PORT, _USER, _FROM, _PASSWORD.
 EOF
 }
 
@@ -117,6 +125,12 @@ while [ $# -gt 0 ]; do
 	--smtp-from) need_value "$@"; SMTP_FROM="$2"; shift 2 ;;
 	--admin-user) need_value "$@"; ADMIN_USER="$2"; shift 2 ;;
 	--admin-email) need_value "$@"; ADMIN_EMAIL="$2"; shift 2 ;;
+	--telemetry)
+		need_value "$@"
+		[ -n "$2" ] || die "--telemetry attend on ou off"
+		TELEMETRY="$2"
+		shift 2
+		;;
 	--dir) need_value "$@"; INSTALL_DIR="$2"; shift 2 ;;
 	--source) need_value "$@"; SOURCE_DIR="$2"; shift 2 ;;
 	--update) UPDATE=1; shift ;;
@@ -159,6 +173,15 @@ fi
 [[ "$INSTALL_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "--dir attend un chemin absolu fait de lettres, chiffres, . _ - et / (reçu : « $INSTALL_DIR »)"
 if [ -n "$RESTORE" ] && [ "$UPDATE" -eq 1 ]; then
 	die "--restore et --update ne vont pas ensemble"
+fi
+case "$TELEMETRY" in
+"" | on | off) ;;
+*) die "--telemetry attend on ou off (reçu : « $TELEMETRY »)" ;;
+esac
+# La mise à jour et la restauration s'arrêtent avant ce réglage : le dire
+# vaut mieux que l'ignorer en silence.
+if [ -n "$TELEMETRY" ] && { [ "$UPDATE" -eq 1 ] || [ -n "$RESTORE" ]; }; then
+	die "--telemetry ne va pas avec --update ni --restore : changez les statistiques d'usage dans la page Réglages du dashboard"
 fi
 
 # --- 1. Système ---------------------------------------------------------------
@@ -485,10 +508,11 @@ apply_smtp_choice() {
 }
 
 # ask lit une réponse sur le terminal, même quand le script arrive par un tube.
+# Ctrl-D vaut une réponse vide.
 ask() {
 	local prompt="$1" reply
 	printf '%s' "$prompt" >/dev/tty
-	IFS= read -r reply </dev/tty
+	IFS= read -r reply </dev/tty || printf '\n' >/dev/tty
 	printf '%s' "$reply"
 }
 
@@ -547,6 +571,7 @@ create_admin() {
 	fi
 	printf '%s\n' "$ADMIN_USER" >"$marker"
 	chmod 0600 "$marker"
+	ADMIN_CREATED=1
 	[ "$interactive" -eq 1 ] || first_login_link
 }
 
@@ -571,6 +596,56 @@ first_login_link() {
 	mv -f "$file.tmp" "$file"
 	warn "lien de première connexion dans $file, lisible par root seul et valable 24 heures : sudo cat $file"
 }
+
+# apply_telemetry_choice règle les statistiques d'usage (ADR-0017) : --telemetry
+# l'emporte, sinon la question est posée une seule fois, juste après la
+# création de l'administrateur. Relancer le script ou le mettre à jour ne la
+# repose jamais. Un échec prévient sans arrêter : ForgeNet est déjà installé
+# et marche sans elles.
+apply_telemetry_choice() {
+	local choice="$TELEMETRY" state reply
+	if [ -z "$choice" ]; then
+		if [ "$ADMIN_CREATED" -eq 0 ] || [ "$UPDATE" -eq 1 ] || ! has_terminal; then
+			return 0
+		fi
+		# Une version d'avant ce réglage ne connaît pas la commande : pas de
+		# question dont la réponse resterait sans effet.
+		server_telemetry status >/dev/null 2>&1 || return 0
+		cat >/dev/tty <<'EOF'
+
+Statistiques d'usage (facultatif)
+Une fois par jour, ForgeNet peut envoyer un identifiant tiré au hasard,
+sa version et son architecture, rien d'autre, pour que l'équipe sache
+combien d'installations sont actives. Vous pourrez changer d'avis à tout
+moment dans Réglages.
+EOF
+		reply="$(ask "Activer ? [o/N] : ")"
+		case "${reply//[[:space:]]/}" in
+		[oO] | [oO][uU][iI] | [yY] | [yY][eE][sS]) choice=on ;;
+		*)
+			ok "statistiques d'usage désactivées : rien ne part"
+			return 0
+			;;
+		esac
+	fi
+	if ! state="$(server_telemetry status)"; then
+		warn "statistiques d'usage non réglées (message ci-dessus) : ForgeNet $VERSION ne connaît peut-être pas encore ce réglage"
+		return 0
+	fi
+	# Rien à couper : la commande parlerait d'une demande d'effacement au
+	# point de collecte, qui n'a jamais rien reçu.
+	if [ "$choice" = off ] && [[ "$state" = *"désactivée"* ]]; then
+		ok "statistiques d'usage désactivées : rien ne part"
+		return 0
+	fi
+	if ! server_telemetry "$choice"; then
+		warn "statistiques d'usage non réglées (message ci-dessus) : vous pouvez les changer dans la page Réglages du dashboard"
+	fi
+}
+
+# server_telemetry lance « forgenet-server telemetry » dans le conteneur ;
+# « on » affiche le message exact et l'adresse qui le reçoit.
+server_telemetry() { compose exec -T server forgenet-server telemetry "$1" </dev/null; }
 
 check_dns() {
 	[ -n "$DOMAIN" ] || return 0
@@ -798,6 +873,7 @@ main() {
 	apply_smtp_choice
 	install_command
 	create_admin
+	apply_telemetry_choice
 	check_dns
 	summary
 }
