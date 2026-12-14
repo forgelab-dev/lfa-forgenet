@@ -1,8 +1,8 @@
 # ADR-0017 : télémétrie opt-in, compter les installations actives
 
 - Statut : accepté pour les principes (validés par le porteur du projet le
-  2026-11-20) ; les points ouverts, en fin de document, se tranchent avant
-  le code
+  2026-11-20) ; les trois points ouverts, en fin de document, ont une
+  proposition depuis le 2026-12-14, à valider avant le code
 - Date : 2026-11-20
 - Contexte : ticket #109 ; matrice fonctionnelle §1.8 ; document de projet
   §6 (indicateurs de la phase 1)
@@ -92,15 +92,75 @@ Un seul message, en JSON :
 - Côté collecte : l'arrêter n'a aucun effet sur les serveurs, dont les
   envois échouent en silence.
 
-## Points ouverts, à trancher avant le code
+## Points ouverts : propositions du 2026-12-14
 
-1. **L'hébergement du point de collecte** : petit service Go à part, ou
-   page sur un hébergement existant. Il doit pouvoir ne rien journaliser
-   des adresses IP.
-2. **Publier les chiffres** : une page publique du nombre d'installations
-   actives et de leur répartition par version, ou un usage interne seul.
-3. **La question d'`install.sh`** : son texte exact, court et neutre, qui
-   dit ce qui part et que la réponse se change plus tard.
+Ces propositions restent à valider en revue. Une fois acceptées, elles
+font partie de la décision.
+
+### 1. L'hébergement du point de collecte
+
+**Proposition : une fonction Cloudflare Pages et une base D1.**
+
+- Le point de collecte est une seule fonction (Pages Functions) qui reçoit
+  le message, vérifie qu'il ne contient que `schema`, `id`, `version` et
+  `arch`, et met à jour la ligne de cet `id` dans une base D1.
+- **Le domaine ne bouge pas.** Pour un sous-domaine, Pages n'exige pas
+  que le domaine soit géré par Cloudflare : un enregistrement `CNAME`
+  `telemetrie` vers le projet `*.pages.dev`, chez l'hébergeur DNS actuel,
+  suffit. Un Worker seul demanderait de déplacer tout le domaine chez
+  Cloudflare, ce qui touche à tous nos autres services.
+- **Pas d'adresse IP écrite.** La fonction ne lit pas l'en-tête
+  `CF-Connecting-IP`, n'écrit en base que les champs ci-dessus, et les
+  journaux de Cloudflare (Workers Logs, Logpush) restent désactivés dans
+  la configuration du projet. Cloudflare voit l'adresse le temps de la
+  connexion, comme tout serveur web ; la page Réglages le dira.
+- **Le code est dans ce dépôt**, dans `deploy/telemetrie/`, avec ses
+  tests : chacun peut vérifier ce que la collecte garde.
+- L'offre gratuite de Cloudflare couvre le volume attendu (un message par
+  installation et par jour).
+
+Écartés :
+
+- **un petit service Go à part** : il faudrait un serveur à faire tourner,
+  mettre à jour et surveiller, pour quelques requêtes par jour ;
+- **une page sur un hébergement mutualisé existant** : ses journaux
+  d'accès gardent les adresses IP, sans moyen de les couper, ce que la
+  décision interdit.
+
+### 2. Publier les chiffres
+
+**Proposition : usage interne d'abord.** Tant que les installations
+actives se comptent sur les doigts, un chiffre public n'apprend rien et
+donne une image fausse. On publiera les chiffres agrégés (installations
+actives, par version et par architecture) quand ils auront un sens, au
+plus tard avec la 1.0 ; ce sera une nouvelle décision, notée ici.
+
+### 3. La question d'`install.sh`
+
+**Proposition :** posée après la création du compte administrateur,
+réponse « non » par défaut.
+
+```text
+Statistiques d'usage (facultatif)
+Une fois par jour, ForgeNet peut envoyer un identifiant tiré au hasard,
+sa version et son architecture, rien d'autre, pour que l'équipe sache
+combien d'installations sont actives. Vous pourrez changer d'avis à tout
+moment dans Réglages.
+Activer ? [o/N] :
+```
+
+- `--telemetry on` ou `--telemetry off` répond d'avance ; sans terminal,
+  elle reste désactivée.
+- Une mise à jour (`--update`) ne pose pas la question : le réglage reste
+  celui de la page Réglages.
+
+### Découpage une fois les propositions validées
+
+1. Serveur ForgeNet : le réglage, l'envoi quotidien, le journal d'audit et
+   le test qui vérifie les champs du message.
+2. Dashboard : la page Réglages avec le message exact avant activation.
+3. `install.sh` : la question et `--telemetry`.
+4. Le point de collecte dans `deploy/telemetrie/`, puis sa mise en ligne.
 
 ## Conséquences
 
