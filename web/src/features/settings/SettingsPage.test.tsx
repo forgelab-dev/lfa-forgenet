@@ -13,6 +13,7 @@ import {
   MailTLS,
   type SaveMailSettingsRequest,
 } from '../../gen/forgenet/v1/mail_pb';
+import { TelemetryService } from '../../gen/forgenet/v1/telemetry_pb';
 import { sessionInterceptors, type TransportFactory } from '../../lib/api/client';
 
 const serverRelay = {
@@ -95,6 +96,7 @@ function renderSettings({
             return { status: serverRelay };
           },
         });
+        service(TelemetryService, { getTelemetryStatus: () => ({}) });
       },
       { transport: { interceptors: sessionInterceptors(session) } }
     );
