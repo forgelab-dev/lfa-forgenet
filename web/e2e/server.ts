@@ -71,6 +71,10 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
       `  key: ${JSON.stringify(randomBytes(32).toString('hex'))}`,
       'marketplace:',
       `  dir: ${JSON.stringify(join(repo, 'testdata', 'marketplace'))}`,
+      // Port fermé de cette machine : aucun essai n'envoie quoi que ce soit au
+      // vrai point de collecte (ADR-0017).
+      'telemetry:',
+      '  endpoint: "https://127.0.0.1:1/v1/ping"',
       'web:',
       `  root: ${JSON.stringify(join(repo, 'web', 'dist'))}`,
       '',
