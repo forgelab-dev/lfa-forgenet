@@ -1,8 +1,8 @@
 # ADR-0017 : télémétrie opt-in, compter les installations actives
 
-- Statut : accepté pour les principes (validés par le porteur du projet le
-  2026-11-20) ; les trois points ouverts, en fin de document, ont une
-  proposition depuis le 2026-12-14, à valider avant le code
+- Statut : accepté. Principes validés par le porteur du projet le
+  2026-11-20 ; les trois points ouverts, tranchés en fin de document, ont
+  été validés en revue le 2026-12-14 (PR #159)
 - Date : 2026-11-20
 - Contexte : ticket #109 ; matrice fonctionnelle §1.8 ; document de projet
   §6 (indicateurs de la phase 1)
@@ -92,18 +92,22 @@ Un seul message, en JSON :
 - Côté collecte : l'arrêter n'a aucun effet sur les serveurs, dont les
   envois échouent en silence.
 
-## Points ouverts : propositions du 2026-12-14
+## Points ouverts, tranchés le 2026-12-14
 
-Ces propositions restent à valider en revue. Une fois acceptées, elles
-font partie de la décision.
+Proposés et validés en revue (PR #159), ils font partie de la décision.
 
 ### 1. L'hébergement du point de collecte
 
-**Proposition : une fonction Cloudflare Pages et une base D1.**
+**Décision : une fonction Cloudflare Pages et une base D1.**
 
 - Le point de collecte est une seule fonction (Pages Functions) qui reçoit
-  le message, vérifie qu'il ne contient que `schema`, `id`, `version` et
-  `arch`, et met à jour la ligne de cet `id` dans une base D1.
+  le message et met à jour la ligne de cet `id` dans une base D1.
+- **Validation stricte** : tout message qui contient une autre clé que
+  `schema`, `id`, `version` et `arch` est rejeté ; `id` doit faire
+  exactement 32 caractères hexadécimaux ; au-delà d'une petite taille
+  (1 Kio), le message est refusé sans être lu.
+- **Effacement réel** : le dernier message envoyé à la désactivation
+  supprime la ligne de cet `id` dans D1, sans rien garder.
 - **Le domaine ne bouge pas.** Pour un sous-domaine, Pages n'exige pas
   que le domaine soit géré par Cloudflare : un enregistrement `CNAME`
   `telemetrie` vers le projet `*.pages.dev`, chez l'hébergeur DNS actuel,
@@ -113,7 +117,9 @@ font partie de la décision.
   `CF-Connecting-IP`, n'écrit en base que les champs ci-dessus, et les
   journaux de Cloudflare (Workers Logs, Logpush) restent désactivés dans
   la configuration du projet. Cloudflare voit l'adresse le temps de la
-  connexion, comme tout serveur web ; la page Réglages le dira.
+  connexion, comme tout serveur web. La page Réglages dit explicitement
+  que l'adresse IP n'est jamais enregistrée. La mise en ligne vérifie que
+  ces journaux sont bien désactivés sur le projet.
 - **Le code est dans ce dépôt**, dans `deploy/telemetrie/`, avec ses
   tests : chacun peut vérifier ce que la collecte garde.
 - L'offre gratuite de Cloudflare couvre le volume attendu (un message par
@@ -129,15 +135,16 @@ font partie de la décision.
 
 ### 2. Publier les chiffres
 
-**Proposition : usage interne d'abord.** Tant que les installations
+**Décision : usage interne d'abord.** Tant que les installations
 actives se comptent sur les doigts, un chiffre public n'apprend rien et
 donne une image fausse. On publiera les chiffres agrégés (installations
 actives, par version et par architecture) quand ils auront un sens, au
-plus tard avec la 1.0 ; ce sera une nouvelle décision, notée ici.
+plus tard avec la 1.0, ou plus tôt si le nombre d'installations actives
+devient significatif ; ce sera une nouvelle décision, notée ici.
 
 ### 3. La question d'`install.sh`
 
-**Proposition :** posée après la création du compte administrateur,
+**Décision :** posée après la création du compte administrateur,
 réponse « non » par défaut.
 
 ```text
@@ -154,7 +161,7 @@ Activer ? [o/N] :
 - Une mise à jour (`--update`) ne pose pas la question : le réglage reste
   celui de la page Réglages.
 
-### Découpage une fois les propositions validées
+### Découpage de l'implémentation
 
 1. Serveur ForgeNet : le réglage, l'envoi quotidien, le journal d'audit et
    le test qui vérifie les champs du message.
