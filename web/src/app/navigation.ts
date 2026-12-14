@@ -111,7 +111,7 @@ export const navigation: SectionGroup[] = [
         path: '/reglages',
         label: 'Réglages',
         icon: Settings,
-        summary: 'Les réglages du serveur, comme l’envoi d’e-mails, et de quoi les essayer.',
+        summary: 'Les réglages du serveur : l’envoi d’e-mails et les statistiques d’usage.',
       },
     ],
   },

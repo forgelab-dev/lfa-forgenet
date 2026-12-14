@@ -29,6 +29,7 @@ import { describeError } from '../../lib/api/errors';
 import { useRequest } from '../../lib/useRequest';
 import { useApi, useCurrentUser } from '../auth/session';
 import { Row } from './Row';
+import { TelemetrySection } from './TelemetrySection';
 import {
   canKeepPassword,
   checkRelayForm,
@@ -80,7 +81,10 @@ export function SettingsPage() {
       />
       <div className="mt-8 max-w-3xl">
         {user.role === UserRole.ADMIN ? (
-          <MailSection />
+          <div className="grid gap-6">
+            <MailSection />
+            <TelemetrySection />
+          </div>
         ) : (
           <p className="flex items-start gap-3 rounded-lg border border-iron-800 px-5 py-5 text-iron-300">
             <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-iron-300" />

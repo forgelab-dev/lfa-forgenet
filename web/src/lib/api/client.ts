@@ -17,6 +17,7 @@ import { MarketplaceService } from '../../gen/forgenet/v1/marketplace_pb';
 import { MetricsService } from '../../gen/forgenet/v1/metrics_pb';
 import { ServiceLinkService } from '../../gen/forgenet/v1/servicelink_pb';
 import { TeamService } from '../../gen/forgenet/v1/team_pb';
+import { TelemetryService } from '../../gen/forgenet/v1/telemetry_pb';
 import { UpdateService } from '../../gen/forgenet/v1/update_pb';
 
 /** Renvoie le jeton de la session en cours, ou rien hors connexion. */
@@ -92,6 +93,7 @@ export interface ApiClients {
   metrics: Client<typeof MetricsService>;
   serviceLinks: Client<typeof ServiceLinkService>;
   team: Client<typeof TeamService>;
+  telemetry: Client<typeof TelemetryService>;
   updates: Client<typeof UpdateService>;
 }
 
@@ -106,6 +108,7 @@ export function createApiClients(transport: Transport): ApiClients {
     metrics: createClient(MetricsService, transport),
     serviceLinks: createClient(ServiceLinkService, transport),
     team: createClient(TeamService, transport),
+    telemetry: createClient(TelemetryService, transport),
     updates: createClient(UpdateService, transport),
   };
 }
