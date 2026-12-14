@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/mail"
 	"net/netip"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -114,11 +115,24 @@ type DockerConfig struct {
 // UpdatesConfig règle la vérification des nouvelles versions (ADR-0011).
 type UpdatesConfig struct {
 	// Check active la lecture quotidienne des releases sur l'API GitHub, le
-	// seul appel sortant du serveur. Faux : aucune nouvelle version n'est
-	// annoncée (la mise à jour reste possible à la main).
+	// seul appel sortant du serveur sans accord de l'administrateur (la
+	// télémétrie, ADR-0017, attend le sien). Faux : aucune nouvelle version
+	// n'est annoncée (la mise à jour reste possible à la main).
 	Check bool `mapstructure:"check"`
 	// CheckInterval sépare deux vérifications (24 h par défaut).
 	CheckInterval time.Duration `mapstructure:"check_interval"`
+}
+
+// DefaultTelemetryEndpoint est le point de collecte de la télémétrie
+// (ADR-0017).
+const DefaultTelemetryEndpoint = "https://telemetrie.lucidforgeafrica.com/v1/ping"
+
+// TelemetryConfig règle la télémétrie opt-in (ADR-0017). Elle ne l'active
+// pas : seul un administrateur le fait, depuis Réglages ou install.sh.
+type TelemetryConfig struct {
+	// Endpoint reçoit le message quotidien ; en HTTPS seulement. Le changer
+	// sert à essayer un point de collecte de recette.
+	Endpoint string `mapstructure:"endpoint"`
 }
 
 // MetricsConfig règle la collecte des métriques de l'hôte.
@@ -283,6 +297,7 @@ type Config struct {
 	Proxy       ProxyConfig       `mapstructure:"proxy"`
 	Web         WebConfig         `mapstructure:"web"`
 	Updates     UpdatesConfig     `mapstructure:"updates"`
+	Telemetry   TelemetryConfig   `mapstructure:"telemetry"`
 	SMTP        SMTPConfig        `mapstructure:"smtp"`
 	Secrets     SecretsConfig     `mapstructure:"secrets"`
 	Marketplace MarketplaceConfig `mapstructure:"marketplace"`
@@ -368,6 +383,9 @@ func (c *Config) Validate() error {
 
 	if c.Updates.CheckInterval < time.Hour {
 		return fmt.Errorf("updates.check_interval doit valoir au moins 1h : %s", c.Updates.CheckInterval)
+	}
+	if u, err := url.Parse(c.Telemetry.Endpoint); err != nil || u.Scheme != "https" || u.Host == "" {
+		return fmt.Errorf("telemetry.endpoint doit être une adresse https:// : %q", c.Telemetry.Endpoint)
 	}
 	if !filepath.IsAbs(c.Metrics.StoragePath) {
 		return fmt.Errorf("metrics.storage_path doit être un chemin absolu : %q", c.Metrics.StoragePath)
@@ -468,6 +486,8 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("updates.check", true)
 	v.SetDefault("updates.check_interval", 24*time.Hour)
+
+	v.SetDefault("telemetry.endpoint", DefaultTelemetryEndpoint)
 }
 
 // dockerName reprend la règle de Docker pour un nom de réseau ou de conteneur.
