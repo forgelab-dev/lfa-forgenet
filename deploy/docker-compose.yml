@@ -60,8 +60,12 @@ services:
       # trouve docker-compose.yml et .env (ADR-0011).
       FORGENET_INSTALL_DIR: ${FORGENET_INSTALL_DIR:-/opt/forgenet}
       # Lecture quotidienne des releases sur GitHub, seul appel sortant du
-      # serveur ; « false » la coupe (ADR-0011).
+      # serveur sans accord de l'administrateur ; « false » la coupe
+      # (ADR-0011).
       FORGENET_UPDATES_CHECK: ${FORGENET_UPDATES_CHECK:-true}
+      # Point de collecte de la télémétrie, qui ne part qu'une fois activée
+      # dans Réglages (ADR-0017) ; à changer seulement pour une recette.
+      FORGENET_TELEMETRY_ENDPOINT: ${FORGENET_TELEMETRY_ENDPOINT:-https://telemetrie.lucidforgeafrica.com/v1/ping}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /proc:/host/proc:ro

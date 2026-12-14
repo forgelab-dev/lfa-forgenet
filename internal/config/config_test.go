@@ -348,6 +348,27 @@ func TestLoad_Updates(t *testing.T) {
 	require.ErrorContains(t, err, "updates.check_interval")
 }
 
+func TestLoad_Telemetry(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	assert.Equal(t, "https://telemetrie.lucidforgeafrica.com/v1/ping", cfg.Telemetry.Endpoint,
+		"le point de collecte de l'ADR-0017 par défaut")
+
+	t.Setenv("FORGENET_TELEMETRY_ENDPOINT", "https://recette.exemple.org/v1/ping")
+	cfg, err = config.Load("")
+	require.NoError(t, err)
+	assert.Equal(t, "https://recette.exemple.org/v1/ping", cfg.Telemetry.Endpoint)
+
+	// HTTPS seulement : le message ne part jamais en clair.
+	for _, bad := range []string{"http://telemetrie.exemple.org/v1/ping", "telemetrie.exemple.org", "https://"} {
+		t.Setenv("FORGENET_TELEMETRY_ENDPOINT", bad)
+		_, err = config.Load("")
+		require.ErrorContains(t, err, "telemetry.endpoint", bad)
+	}
+}
+
 func TestLoad_SMTPOffByDefault(t *testing.T) {
 	cfg, err := config.Load("")
 	require.NoError(t, err)
