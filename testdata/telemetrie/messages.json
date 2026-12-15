@@ -1,0 +1,111 @@
+{
+  "accepted": [
+    {
+      "name": "message quotidien",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "0.17.0",
+        "arch": "amd64"
+      }
+    },
+    {
+      "name": "demande d'effacement",
+      "method": "DELETE",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42"
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "champ en trop",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "0.17.0",
+        "arch": "amd64",
+        "domain": "forgenet.example.org"
+      }
+    },
+    {
+      "name": "champ manquant",
+      "method": "POST",
+      "body": { "schema": 1, "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42", "version": "0.17.0" }
+    },
+    {
+      "name": "schéma inconnu",
+      "method": "POST",
+      "body": {
+        "schema": 2,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "0.17.0",
+        "arch": "amd64"
+      }
+    },
+    {
+      "name": "identifiant en majuscules",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3F6C0B0E9A1D4C2F8E5B7A6D1C0E9F42",
+        "version": "0.17.0",
+        "arch": "amd64"
+      }
+    },
+    {
+      "name": "identifiant trop court",
+      "method": "POST",
+      "body": { "schema": 1, "id": "3f6c0b0e", "version": "0.17.0", "arch": "amd64" }
+    },
+    {
+      "name": "identifiant suivi d'un retour à la ligne",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42\n",
+        "version": "0.17.0",
+        "arch": "amd64"
+      }
+    },
+    {
+      "name": "version qui n'en est pas une",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "serveur de la mairie",
+        "arch": "amd64"
+      }
+    },
+    {
+      "name": "architecture non publiée",
+      "method": "POST",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "0.17.0",
+        "arch": "riscv64"
+      }
+    },
+    {
+      "name": "effacement avec un champ en trop",
+      "method": "DELETE",
+      "body": {
+        "schema": 1,
+        "id": "3f6c0b0e9a1d4c2f8e5b7a6d1c0e9f42",
+        "version": "0.17.0"
+      }
+    },
+    {
+      "name": "effacement sans identifiant",
+      "method": "DELETE",
+      "body": { "schema": 1 }
+    },
+    { "name": "tableau", "method": "POST", "body": [] },
+    { "name": "null", "method": "POST", "body": null }
+  ]
+}
