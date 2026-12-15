@@ -1,0 +1,13 @@
+# Point de collecte de la télémétrie opt-in (ADR-0017, README.md).
+name = "forgenet-telemetrie"
+pages_build_output_dir = "public"
+compatibility_date = "2026-12-01"
+# Les statistiques de l'outil wrangler lui-même.
+send_metrics = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "forgenet-telemetrie"
+# Rendu par « wrangler d1 create » ; ce n'est pas un secret.
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"

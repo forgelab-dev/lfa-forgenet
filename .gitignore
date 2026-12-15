@@ -63,6 +63,10 @@ pnpm-debug.log*
 .eslintcache
 *.tsbuildinfo
 
+# ─── Cloudflare (deploy/telemetrie) ────────────────────────────────────────
+.wrangler/
+.dev.vars*
+
 # ─── Flutter / Dart (mobile) ───────────────────────────────────────────────
 mobile/.dart_tool/
 mobile/.flutter-plugins

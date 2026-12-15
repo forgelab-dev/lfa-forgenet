@@ -1,0 +1,24 @@
+{
+  "name": "forgenet-telemetrie",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Point de collecte de la télémétrie opt-in de ForgeNet (ADR-0017) : une fonction Cloudflare Pages et une base D1.",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "typecheck": "tsc && tsc -p tests",
+    "test": "node --test tests/*.test.ts",
+    "test:client": "node --test tests/client-go.ts",
+    "migrer": "wrangler d1 migrations apply DB --remote",
+    "publier": "wrangler pages deploy --branch main",
+    "chiffres": "wrangler d1 execute DB --remote --command \"$(cat chiffres.sql)\""
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261214.1",
+    "@types/node": "26.6.6",
+    "typescript": "6.0.3",
+    "wrangler": "4.173.1"
+  }
+}
