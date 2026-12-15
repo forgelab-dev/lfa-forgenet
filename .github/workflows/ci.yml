@@ -20,6 +20,7 @@ jobs:
       web: ${{ steps.filter.outputs.web }}
       mobile: ${{ steps.filter.outputs.mobile }}
       deploy: ${{ steps.filter.outputs.deploy }}
+      telemetrie: ${{ steps.filter.outputs.telemetrie }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -60,6 +61,11 @@ jobs:
               - 'go.sum'
               - 'web/package.json'
               - 'web/package-lock.json'
+              - '.github/workflows/ci.yml'
+            telemetrie:
+              - 'deploy/telemetrie/**'
+              - 'internal/telemetry/**'
+              - 'testdata/telemetrie/**'
               - '.github/workflows/ci.yml'
 
   buf:
@@ -255,6 +261,43 @@ jobs:
       - name: Check image runs as non-root
         run: test "$(docker image inspect forgenet-server:ci --format '{{.Config.User}}')" = "10001:10001"
 
+  # Le point de collecte de la télémétrie (ADR-0017), sur le moteur de
+  # Cloudflare en local : rien n'est publié, aucun compte n'est utilisé.
+  telemetrie:
+    needs: changes
+    if: needs.changes.outputs.telemetrie == 'true'
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: deploy/telemetrie
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests de la collecte
+        run: npm test
+
+      - name: Le vrai client de ForgeNet contre la collecte
+        run: npm run test:client
+
   # Le parcours du Marketplace dans un vrai navigateur (#116) : le dashboard
   # compilé, servi par le vrai binaire, et une vraie stack Docker.
   e2e:
@@ -303,15 +346,15 @@ jobs:
           retention-days: 7
 
   all-checks-pass:
-    needs: [buf, go, web, e2e, mobile, deploy]
+    needs: [buf, go, web, e2e, mobile, deploy, telemetrie]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required checks
         run: |
-          echo "buf=${{ needs.buf.result }} go=${{ needs.go.result }} web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} mobile=${{ needs.mobile.result }} deploy=${{ needs.deploy.result }}"
+          echo "buf=${{ needs.buf.result }} go=${{ needs.go.result }} web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} mobile=${{ needs.mobile.result }} deploy=${{ needs.deploy.result }} telemetrie=${{ needs.telemetrie.result }}"
           fail=0
-          for r in "${{ needs.buf.result }}" "${{ needs.go.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.mobile.result }}" "${{ needs.deploy.result }}"; do
+          for r in "${{ needs.buf.result }}" "${{ needs.go.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.mobile.result }}" "${{ needs.deploy.result }}" "${{ needs.telemetrie.result }}"; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
               fail=1
             fi
