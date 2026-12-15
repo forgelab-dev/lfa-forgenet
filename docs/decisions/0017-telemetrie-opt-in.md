@@ -161,6 +161,23 @@ Activer ? [o/N] :
 - Une mise à jour (`--update`) ne pose pas la question : le réglage reste
   celui de la page Réglages.
 
+### Précisions de mise en œuvre (2026-12-15)
+
+Notées en écrivant le point de collecte ; aucune n'élargit ce qui est gardé.
+
+- **Les dates sont au jour près**, sans l'heure : c'est assez pour compter
+  les installations actives.
+- **L'effacement après 90 jours de silence se fait à chaque message reçu** :
+  Cloudflare Pages n'a pas de tâche planifiée. Si plus aucune installation
+  n'écrivait, les dernières lignes resteraient en base, sans compter comme
+  actives.
+- **Les journaux** : Pages ne les conserve pas et n'offre ni Workers Logs ni
+  Logpush. Il n'y a donc rien à désactiver à la mise en ligne.
+- **Le compte n'est pas protégé contre la triche.** Sans lire l'adresse IP,
+  la collecte ne peut pas reconnaître quelqu'un qui enverrait de faux
+  identifiants. C'est accepté pour un usage interne, et à revoir avant de
+  publier un chiffre.
+
 ### Découpage de l'implémentation
 
 1. Serveur ForgeNet : le réglage, l'envoi quotidien, le journal d'audit et
