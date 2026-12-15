@@ -107,7 +107,8 @@ Proposés et validés en revue (PR #159), ils font partie de la décision.
   exactement 32 caractères hexadécimaux ; au-delà d'une petite taille
   (1 Kio), le message est refusé sans être lu.
 - **Effacement réel** : le dernier message envoyé à la désactivation
-  supprime la ligne de cet `id` dans D1, sans rien garder.
+  supprime aussitôt la ligne de cet `id` dans la base D1, dont l'historique
+  technique la garde encore quelques jours (voir les précisions plus bas).
 - **Le domaine ne bouge pas.** Pour un sous-domaine, Pages n'exige pas
   que le domaine soit géré par Cloudflare : un enregistrement `CNAME`
   `telemetrie` vers le projet `*.pages.dev`, chez l'hébergeur DNS actuel,
@@ -163,7 +164,7 @@ Activer ? [o/N] :
 
 ### Précisions de mise en œuvre (2026-12-15)
 
-Notées en écrivant le point de collecte ; aucune n'élargit ce qui est gardé.
+Notées en écrivant le point de collecte et pendant sa revue (PR #165).
 
 - **Les dates sont au jour près**, sans l'heure : c'est assez pour compter
   les installations actives.
@@ -171,6 +172,11 @@ Notées en écrivant le point de collecte ; aucune n'élargit ce qui est gardé.
   Cloudflare Pages n'a pas de tâche planifiée. Si plus aucune installation
   n'écrivait, les dernières lignes resteraient en base, sans compter comme
   actives.
+- **Une ligne effacée reste un temps dans l'historique de D1.** Elle quitte
+  la base aussitôt, mais Cloudflare garde de quoi restaurer la base
+  ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)) :
+  7 jours avec l'offre gratuite, 30 avec l'offre payante, sans moyen de le
+  désactiver. Passé ce délai, la ligne disparaît.
 - **Les journaux** : Pages ne les conserve pas et n'offre ni Workers Logs ni
   Logpush. Il n'y a donc rien à désactiver à la mise en ligne.
 - **Le compte n'est pas protégé contre la triche.** Sans lire l'adresse IP,

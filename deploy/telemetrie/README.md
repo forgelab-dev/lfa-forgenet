@@ -22,8 +22,11 @@ Une ligne par installation, et rien d'autre
 | `first_seen`, `last_seen` | jour du premier et du dernier message, sans l'heure |
 
 L'adresse IP n'est ni lue ni écrite, et Cloudflare Pages ne conserve pas de
-journaux. La ligne disparaît quand l'administrateur désactive les
-statistiques, ou après 90 jours sans message.
+journaux. La ligne est effacée de la base quand l'administrateur désactive
+les statistiques, ou après 90 jours sans message. L'historique technique de
+Cloudflare D1 ([Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/)),
+qu'on ne peut pas désactiver, la garde encore 7 jours avec l'offre gratuite,
+30 avec l'offre payante, puis elle disparaît.
 
 ## Les requêtes
 
