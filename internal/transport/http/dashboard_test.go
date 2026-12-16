@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -159,7 +158,6 @@ func TestDashboard_ServesTheCompressedCopy(t *testing.T) {
 			assert.Equal(t, "gzip", h.Get("Content-Encoding"), c.target)
 			assert.Equal(t, "Accept-Encoding", h.Get("Vary"), c.target)
 			assert.Contains(t, h.Get("Content-Type"), c.contentType, c.target)
-			assert.Equal(t, strconv.Itoa(len(c.body)), h.Get("Content-Length"), c.target)
 			assert.Equal(t, "public, max-age=31536000, immutable", h.Get("Cache-Control"), c.target)
 			assert.Contains(t, h.Get("Content-Security-Policy"), "default-src 'self'", c.target)
 			if method == http.MethodGet {
@@ -211,6 +209,32 @@ func TestDashboard_NegotiatesTheEncoding(t *testing.T) {
 		}
 		assert.Empty(t, rec.Header().Get("Content-Encoding"), accept)
 		assert.Equal(t, js, rec.Body.String(), accept)
+	}
+}
+
+// Une condition non remplie donne une réponse 412 sans corps : elle ne doit pas
+// annoncer la taille de la copie, sinon le client attend des octets absents.
+func TestDashboard_CompressedCopyFailedPrecondition(t *testing.T) {
+	dir := dashboardDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets", "index-abc123.js.gz"), gzipped(t, "console.log(1)"), 0o600))
+	srv := httptest.NewServer(serveDashboard(t, dir))
+	defer srv.Close()
+
+	for key, value := range map[string]string{
+		"If-Match":            `"x"`,
+		"If-Unmodified-Since": "Mon, 01 Jan 2001 00:00:00 GMT",
+	} {
+		req, err := http.NewRequest(http.MethodGet, srv.URL+"/assets/index-abc123.js", nil)
+		require.NoError(t, err)
+		req.Header.Set("Accept-Encoding", "gzip")
+		req.Header.Set(key, value)
+		res, err := srv.Client().Do(req)
+		require.NoError(t, err)
+		body, err := io.ReadAll(res.Body)
+		_ = res.Body.Close()
+		require.NoError(t, err, key)
+		assert.Equal(t, http.StatusPreconditionFailed, res.StatusCode, key)
+		assert.Empty(t, body, key)
 	}
 }
 

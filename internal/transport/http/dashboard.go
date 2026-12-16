@@ -110,8 +110,8 @@ func (h *DashboardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				defer func() { _ = gz.Close() }()
 				f, info = gz, gzInfo
 				w.Header().Set("Content-Encoding", "gzip")
-				// ServeContent n'annonce pas la taille d'un contenu encodé.
-				w.Header().Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+				// Pas de Content-Length ici : ServeContent le laisserait sur une
+				// réponse 412, qui n'a pas de corps.
 			}
 		}
 	}
