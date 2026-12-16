@@ -9,5 +9,5 @@ send_metrics = false
 binding = "DB"
 database_name = "forgenet-telemetrie"
 # Rendu par « wrangler d1 create » ; ce n'est pas un secret.
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "d566e9ab-3d86-453b-b5f6-19c28f0d2a19"
 migrations_dir = "migrations"
