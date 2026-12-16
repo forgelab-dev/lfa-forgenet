@@ -1,11 +1,14 @@
 package http_test
 
 import (
+	"bytes"
+	"compress/gzip"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -111,6 +114,130 @@ func TestDashboard_NeverLeavesItsFolder(t *testing.T) {
 		mux.ServeHTTP(rec, req)
 		assert.NotContains(t, rec.Body.String(), "hors du dossier", raw)
 	}
+}
+
+// gzipped compresse comme le build du dashboard (web/vite.config.ts).
+func gzipped(t *testing.T, content string) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, err := io.WriteString(zw, content)
+	require.NoError(t, err)
+	require.NoError(t, zw.Close())
+	return buf.Bytes()
+}
+
+func getEncoded(mux http.Handler, method, target string, header map[string]string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, target, nil)
+	for k, v := range header {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestDashboard_ServesTheCompressedCopy(t *testing.T) {
+	const js, css = "console.log(1)", "body{}"
+	dir := dashboardDir(t)
+	jsGz, cssGz := gzipped(t, js), gzipped(t, css)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets/index-abc123.js.gz"), jsGz, 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets/sub/index-def456.css.gz"), cssGz, 0o600))
+	mux := serveDashboard(t, dir)
+
+	for _, c := range []struct {
+		target, contentType string
+		body                []byte
+	}{
+		{"/assets/index-abc123.js", "javascript", jsGz},
+		{"/assets/sub/index-def456.css", "text/css", cssGz},
+	} {
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			rec := getEncoded(mux, method, c.target, map[string]string{"Accept-Encoding": "gzip, deflate, br"})
+			h := rec.Header()
+			assert.Equal(t, http.StatusOK, rec.Code, c.target)
+			assert.Equal(t, "gzip", h.Get("Content-Encoding"), c.target)
+			assert.Equal(t, "Accept-Encoding", h.Get("Vary"), c.target)
+			assert.Contains(t, h.Get("Content-Type"), c.contentType, c.target)
+			assert.Equal(t, strconv.Itoa(len(c.body)), h.Get("Content-Length"), c.target)
+			assert.Equal(t, "public, max-age=31536000, immutable", h.Get("Cache-Control"), c.target)
+			assert.Contains(t, h.Get("Content-Security-Policy"), "default-src 'self'", c.target)
+			if method == http.MethodGet {
+				assert.Equal(t, c.body, rec.Body.Bytes(), c.target)
+			} else {
+				assert.Empty(t, rec.Body.Bytes(), c.target)
+			}
+		}
+	}
+
+	// Une revalidation ne renvoie ni contenu ni encodage.
+	first := getEncoded(mux, http.MethodGet, "/assets/index-abc123.js", map[string]string{"Accept-Encoding": "gzip"})
+	again := getEncoded(mux, http.MethodGet, "/assets/index-abc123.js", map[string]string{
+		"Accept-Encoding": "gzip", "If-Modified-Since": first.Header().Get("Last-Modified"),
+	})
+	assert.Equal(t, http.StatusNotModified, again.Code)
+	assert.Empty(t, again.Header().Get("Content-Encoding"))
+	assert.Equal(t, "Accept-Encoding", again.Header().Get("Vary"))
+}
+
+func TestDashboard_NegotiatesTheEncoding(t *testing.T) {
+	const js = "console.log(1)"
+	dir := dashboardDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets/index-abc123.js.gz"), gzipped(t, js), 0o600))
+	mux := serveDashboard(t, dir)
+
+	for accept, compressed := range map[string]bool{
+		"gzip":                true,
+		"GZIP":                true,
+		"br, gzip;q=0.5":      true,
+		"*":                   true,
+		"":                    false,
+		"br":                  false,
+		"identity":            false,
+		"gzip;q=0":            false,
+		"gzip; q=0.000":       false,
+		"*, gzip;q=0":         false,
+		"gzip;q=0, *":         false,
+		"*;q=0":               false,
+		"gzip;q=illisible":    false,
+		"gzipped, not-a-gzip": false,
+	} {
+		rec := getEncoded(mux, http.MethodGet, "/assets/index-abc123.js", map[string]string{"Accept-Encoding": accept})
+		assert.Equal(t, http.StatusOK, rec.Code, accept)
+		assert.Equal(t, "Accept-Encoding", rec.Header().Get("Vary"), accept)
+		if compressed {
+			assert.Equal(t, "gzip", rec.Header().Get("Content-Encoding"), accept)
+			continue
+		}
+		assert.Empty(t, rec.Header().Get("Content-Encoding"), accept)
+		assert.Equal(t, js, rec.Body.String(), accept)
+	}
+}
+
+// La copie compressée suit les mêmes règles que les autres fichiers : sans
+// elle, ou si elle sort du dossier, le fichier d'origine est servi.
+func TestDashboard_CompressedCopyKeepsTheProtections(t *testing.T) {
+	dir := dashboardDir(t)
+	secret := filepath.Join(filepath.Dir(dir), "secret.txt")
+	require.NoError(t, os.Symlink(secret, filepath.Join(dir, "assets/index-abc123.js.gz")))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets/orphan.js.gz"), gzipped(t, "orphelin"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "assets/font-abc123.woff2.gz"), gzipped(t, "wOF2"), 0o600))
+	mux := serveDashboard(t, dir)
+	gz := map[string]string{"Accept-Encoding": "gzip"}
+
+	for target, body := range map[string]string{
+		"/assets/index-abc123.js":      "console.log(1)",
+		"/assets/sub/index-def456.css": "body{}",
+		"/assets/font-abc123.woff2":    "wOF2",
+		"/":                            indexHTML,
+	} {
+		rec := getEncoded(mux, http.MethodGet, target, gz)
+		assert.Equal(t, http.StatusOK, rec.Code, target)
+		assert.Empty(t, rec.Header().Get("Content-Encoding"), target)
+		assert.Equal(t, body, rec.Body.String(), target)
+	}
+	assert.Empty(t, getEncoded(mux, http.MethodGet, "/assets/font-abc123.woff2", gz).Header().Get("Vary"))
+	assert.Equal(t, http.StatusNotFound, getEncoded(mux, http.MethodGet, "/assets/orphan.js", gz).Code)
 }
 
 func TestDashboard_RefusesWrites(t *testing.T) {
