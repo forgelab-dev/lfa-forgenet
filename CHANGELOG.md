@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.17.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.16.0...v0.17.0) (2026-12-17)
+
+
+### Fonctionnalités
+
+* **api:** TelemetryService pour la page Réglages ([0dbf0ad](https://github.com/forgelab-dev/lfa-forgenet/commit/0dbf0adab69fd0088ae5db7be45c80b4bccd0eb3)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+* **deploy:** install.sh propose les statistiques d'usage (ADR-0017) ([797de38](https://github.com/forgelab-dev/lfa-forgenet/commit/797de38bab45cd7c42110b72093b110312815e74))
+* **deploy:** point de collecte des statistiques d'usage (ADR-0017) ([2092f0d](https://github.com/forgelab-dev/lfa-forgenet/commit/2092f0ddc8d460f2a3354416de09ef4717b784f6)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+* **server:** télémétrie branchée, commande forgenet-server telemetry ([7bbeeb8](https://github.com/forgelab-dev/lfa-forgenet/commit/7bbeeb8a9a141e0d7b83616bbb28823db4f69048)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+* **store:** réglage de la télémétrie opt-in ([3b13bab](https://github.com/forgelab-dev/lfa-forgenet/commit/3b13bab4ac01d2735094528d7afdfdfa701eafd5)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+* **telemetrie:** message quotidien et demande d'effacement ([36b2243](https://github.com/forgelab-dev/lfa-forgenet/commit/36b2243f9b7477d2cb383bcce4af15ceb427fa6d)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+* **templates:** add Adminer template ([8339b1c](https://github.com/forgelab-dev/lfa-forgenet/commit/8339b1cfadbe7cb9e7cb8ba724bdbb65e15ebc80))
+* **templates:** add RustFS template ([d508f78](https://github.com/forgelab-dev/lfa-forgenet/commit/d508f78318d9acf0ba4e7e29e249a1b023c6f5ae))
+* **web:** les statistiques d'usage dans Réglages ([d8aea44](https://github.com/forgelab-dev/lfa-forgenet/commit/d8aea441e5471c508fd191e0b9c7419392869a8e)), closes [#109](https://github.com/forgelab-dev/lfa-forgenet/issues/109)
+
+
+### Corrections
+
+* **templates:** address RustFS review feedback ([5ffccc0](https://github.com/forgelab-dev/lfa-forgenet/commit/5ffccc08b20537d14d3bba5c7c8c9c7d7323abff))
+* **web:** ne plus annoncer de taille sur une réponse 412 compressée ([fbe75a2](https://github.com/forgelab-dev/lfa-forgenet/commit/fbe75a2c5cf3cee38a46777260caf07eefcd073c))
+
+
+### Performances
+
+* **web:** servir le JavaScript et le CSS du dashboard compressés ([bc3938f](https://github.com/forgelab-dev/lfa-forgenet/commit/bc3938f34ce70becb30fe3dc4051a18fd302f65f))
+
+
+### Refactorisation
+
+* **deploy:** contrôle d'une sauvegarde sans « A && B || C » ([4e14502](https://github.com/forgelab-dev/lfa-forgenet/commit/4e14502defb759a78300e564666e9de96b2c3a72))
+* **deploy:** une seule fonction pour savoir si un terminal répond ([5fde63b](https://github.com/forgelab-dev/lfa-forgenet/commit/5fde63b26d91464ff09d54d4c743592f5e6c389f))
+* **web:** une ligne de réglage partagée entre les sections ([4ed42d0](https://github.com/forgelab-dev/lfa-forgenet/commit/4ed42d05eea83202a8bfc7f430ca648462398b7f))
+
 ## [0.16.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.15.0...v0.16.0) (2026-12-11)
 
 
