@@ -1,0 +1,19 @@
+services:
+  adminer:
+    image: adminer:6.3.2
+    restart: unless-stopped
+    volumes:
+      - plugins:/var/www/html/plugins-enabled
+    healthcheck:
+      test:
+        - CMD
+        - php
+        - -r
+        - "$$s = @fsockopen('127.0.0.1', 8080); exit($$s ? 0 : 1);"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+volumes:
+  plugins:

@@ -1,0 +1,18 @@
+schema: 1
+name: Adminer
+description: Interface web légère pour administrer vos bases de données.
+category: devtools
+version: "6.3.2"
+service: adminer
+license: Apache-2.0 OR GPL-2.0-only
+homepage: https://www.adminer.org/
+
+ports:
+  - service: adminer
+    port: 8080
+    protocol: http
+    description: Interface web d'administration des bases de données
+
+volumes:
+  - name: plugins
+    description: Plugins personnalisés d'Adminer
