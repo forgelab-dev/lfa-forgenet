@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,10 @@ const immutableAssets = "public, max-age=31536000, immutable"
 // fontTypes complète la table de types du paquet mime, qui ignore les polices
 // quand l'image n'a pas de /etc/mime.types.
 var fontTypes = map[string]string{".woff2": "font/woff2", ".woff": "font/woff"}
+
+// compressible : les fichiers que le build accompagne d'une copie gzip
+// (web/vite.config.ts). Les polices woff2 sont déjà compressées.
+var compressible = map[string]bool{".js": true, ".css": true}
 
 // DashboardHandler sert le dashboard compilé (ADR-0009) : les fichiers du
 // dossier, et index.html pour toute adresse de page, que le routeur du
@@ -87,7 +92,7 @@ func (h *DashboardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	defer func() { _ = f.Close() }()
+	defer func(f *os.File) { _ = f.Close() }(f)
 
 	if strings.HasPrefix(name, "assets/") {
 		w.Header().Set("Cache-Control", immutableAssets)
@@ -97,7 +102,43 @@ func (h *DashboardHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if t, ok := fontTypes[path.Ext(name)]; ok {
 		w.Header().Set("Content-Type", t)
 	}
+	if compressible[path.Ext(name)] {
+		// Les caches gardent une réponse par encodage, copie présente ou non.
+		w.Header().Add("Vary", "Accept-Encoding")
+		if acceptsGzip(r.Header.Values("Accept-Encoding")) {
+			if gz, gzInfo, err := h.open(name + ".gz"); err == nil {
+				defer func() { _ = gz.Close() }()
+				f, info = gz, gzInfo
+				w.Header().Set("Content-Encoding", "gzip")
+				// Pas de Content-Length ici : ServeContent le laisserait sur une
+				// réponse 412, qui n'a pas de corps.
+			}
+		}
+	}
+	// Le type vient du nom d'origine, jamais de « .gz ».
 	http.ServeContent(w, r, name, info.ModTime(), f)
+}
+
+// acceptsGzip lit Accept-Encoding (RFC 9110, 12.5.3) : gzip, nommé ou couvert
+// par « * », sauf s'il est refusé par un poids nul. Sans en-tête, le fichier
+// d'origine est servi.
+func acceptsGzip(values []string) bool {
+	wildcard := false
+	for part := range strings.SplitSeq(strings.Join(values, ","), ",") {
+		coding, params, _ := strings.Cut(part, ";")
+		accepted := true
+		if key, value, ok := strings.Cut(params, "="); ok && strings.EqualFold(strings.TrimSpace(key), "q") {
+			q, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
+			accepted = err == nil && q > 0
+		}
+		switch strings.ToLower(strings.TrimSpace(coding)) {
+		case "gzip", "x-gzip":
+			return accepted
+		case "*":
+			wildcard = accepted
+		}
+	}
+	return wildcard
 }
 
 // open n'ouvre qu'un fichier ordinaire : un dossier compte comme absent, et

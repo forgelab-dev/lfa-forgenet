@@ -82,6 +82,11 @@ domaine.
 - **Cache.** Les fichiers de `assets/` portent l'empreinte de leur contenu dans
   leur nom : ils sont mis en cache un an. `index.html` est toujours revalidé,
   pour qu'une mise à jour soit vue au rechargement suivant.
+- **Compression** (ajout du 16/12/2026, #180). Le build place à côté de chaque
+  fichier JavaScript et CSS une copie gzip, que le serveur envoie selon
+  `Accept-Encoding`, avec `Vary`. Le serveur s'en charge plutôt que Caddy, car
+  l'accès par tunnel SSH se passe de Caddy. Les copies passent par les mêmes
+  contrôles d'accès que les autres fichiers.
 - **`proxy.dashboard_host` et `proxy.dashboard_upstream`.** Avec un nom de
   domaine, Caddy reçoit un site réservé : `reverse_proxy` vers le serveur
   (`forgenet-server:8080` dans l'installation standard), en HTTPS seulement,
