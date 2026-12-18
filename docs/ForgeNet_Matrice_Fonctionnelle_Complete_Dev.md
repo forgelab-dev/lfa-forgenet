@@ -3,7 +3,7 @@
 **Base :** [ForgeNet_Document_de_Projet_v2.3.0.md](ForgeNet_Document_de_Projet_v2.3.0.md) — remplace/étend le §3 (Matrice des Fonctionnalités)
 **Portée :** architecture à 5 modules (§2) — Core Engine, Dashboard Web, Mobile, IA, Reverse Proxy — + Écosystème
 **Statut :** backlog exhaustif, sans priorisation de sprint (voir le document projet §3 pour le P0/P1/P2)
-**Révision :** 11 décembre 2026, état à la v0.16.0 (alpha)
+**Révision :** 18 décembre 2026, état à la v0.17.0 (alpha)
 
 **Lecture de l'état :** une case cochée est livrée dans une version publiée, notée en italique (*v0.1.0*, *v0.2.0*…). Une case vide suivie de « *en partie* » est commencée : la note dit ce qui existe. Une case vide suivie de « *prévu : #NN* » a son ticket ouvert. Les autres cases sont à faire.
 
@@ -106,7 +106,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 ## 2. Dashboard Web (React + Vite + Tailwind)
 
 ### 2.1 Marketplace / App Store
-- [x] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *livré entre v0.12.0 et v0.16.0 (#111, #116, #112, #113, #114, #123 : catalogue embarqué, validation, formulaire dashboard, et templates officiels PostgreSQL, MySQL, Valkey, Gitea, Uptime Kuma ; reste le stockage S3 avec RustFS #115)*
+- [x] Catalogue de templates 1-click (BDD, CMS, outils devops, etc.) `🔓 CE` — *livré entre v0.12.0 et v0.17.0 (#111, #116, #112, #113, #114, #123, #115, #132 : catalogue embarqué, validation, formulaire dashboard, et templates officiels PostgreSQL, MySQL, Valkey, Gitea, Uptime Kuma, RustFS pour le stockage S3 et Adminer)*
 - [ ] Soumission de template par la communauté `🔓 CE`
 - [ ] Notation/avis sur les templates `🔓 CE`
 - [ ] **SDK d'extension** (plugins tiers : actions custom, nouvelles intégrations, hooks de déploiement) `🔓 CE`
