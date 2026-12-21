@@ -39,7 +39,7 @@ Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *
 
 - **One-command install** on Debian or Ubuntu, x86_64 or ARM64: the server and Caddy in hardened containers, signed image (see [Installation](#-installation)).
 - **Docker Compose deployments** from the dashboard: queued, followed live with their log, resumed when the server restarts; the real state of each stack, removal with or without its volumes.
-- **Marketplace**: an application catalogue in the dashboard. A template's form checks the values before installing, passwords left empty are generated and shown only once, and the installed application appears in Deployments. The published catalogue is still empty: the first templates are on their way, and the [template guide](templates/README.md) (in French) explains how to write one.
+- **Marketplace**: an application catalogue in the dashboard. A template's form checks the values before installing, passwords left empty are generated and shown only once, and the installed application appears in Deployments. Seven applications are available: Adminer, Gitea, MySQL, PostgreSQL, Redis (Valkey), RustFS and Uptime Kuma. The [template guide](templates/README.en.md) explains how to add one.
 - **Domains and HTTPS**: one domain per service, Let's Encrypt certificate and HTTPS redirect by Caddy, reloaded on every change.
 - **Monitoring**: CPU, memory, disk and network for the server and each container, live, with the last hour; clean reconnection on a slow or dropped connection.
 - **Containers**: listed in the dashboard; inspect, start, stop, restart and follow logs through the API, until the dashboard gets its buttons.
@@ -48,7 +48,7 @@ Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *
 - **Accounts and security**: admin and member roles, permissions checked on every call, rate-limited sign-in, audit log.
 - **API**: gRPC contract ([`api/proto`](api/proto)), also served over Connect and gRPC-Web, with generated TypeScript and Dart clients.
 
-**Not there yet**: deployment rollback, deploy from Git, S3 object storage in the Marketplace (planned with **RustFS** rather than MinIO, archived, `#115`), local AI assistant, application backups, migration from other PaaS, remote API client (`forgenet-cli`), per-project permissions, and the mobile app, of which only the generated API client exists. The item-by-item status is in the [feature matrix](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) (in French); architecture decisions are in [`docs/decisions/`](docs/decisions/) (in French).
+**Not there yet**: deployment rollback, deploy from Git, local AI assistant, application backups, migration from other PaaS, remote API client (`forgenet-cli`), per-project permissions, and the mobile app, of which only the generated API client exists. The item-by-item status is in the [feature matrix](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) (in French); architecture decisions are in [`docs/decisions/`](docs/decisions/) (in French).
 
 ---
 
@@ -67,11 +67,11 @@ Your production data — logs, metrics, secrets, databases — ends up on AWS, G
 - **Push-to-deploy** — connect a GitHub/GitLab/Gitea repository; every push deploys the branch you configured.
 - **Blue-Green & Canary** — progressive traffic shifting with automatic rollback when a health check fails. Zero downtime.
 - **Automatic HTTPS** — Caddy issues and renews Let's Encrypt certificates without a byte of configuration.
-- **1-click marketplace** — Postgres, MySQL, MongoDB, Redis, MinIO, plus an extensible community catalogue.
+- **1-click marketplace** — Postgres, MySQL, MongoDB, Redis, RustFS, plus an extensible community catalogue.
 - **Real-time monitoring** — CPU, RAM, disk and network per host and per container, streamed over WebSocket.
-- **Backups to self-hosted MinIO** — scheduled, checksum-verified, restorable in one click. No third-party object storage.
+- **Backups to self-hosted RustFS** — scheduled, checksum-verified, restorable in one click. No third-party object storage.
 
-### What you won't find elsewhere
+### What we are working on
 
 | | |
 |---|---|
@@ -148,21 +148,23 @@ forgenet user create --username admin --email you@example.org
 
 ## 🤔 Why not Coolify or Dokploy?
 
-They are excellent tools — mature, free, and widely deployed. If you are in Europe or North America and AI-assisted diagnostics don't interest you, they will serve you well; we won't pretend otherwise.
+They are excellent tools, mature and free, and today they do more than ForgeNet: deploy from Git, rollbacks, scheduled backups, hundreds of one-click applications. If you need all of that now, choose them.
 
-ForgeNet exists for what they don't address:
+ForgeNet is younger and aims at something else: administration in French, an AI that stays on your server, and a tool that copes with a poor connection. Here is where we stand:
 
-| | ForgeNet | Coolify | Dokploy | CapRover |
-|---|:---:|:---:|:---:|:---:|
-| Free self-hosted, no limits | ✅ | ✅ | ✅ | ✅ |
-| Automatic HTTPS | ✅ | ✅ | ✅ | ✅ |
-| **100% local sysadmin AI** | ✅ | ❌ | ❌ | ❌ |
-| **Native mobile app** | ✅ | ❌ | ❌ | ❌ |
-| **Low-bandwidth / degraded mode** | ✅ | ❌ | ❌ | ❌ |
-| **Import from other PaaS** | ✅ | ❌ | ❌ | ❌ |
-| **XOF / mobile money billing** | ✅ | ❌ | ❌ | ❌ |
-| French-language support | ✅ | ❌ | ❌ | ❌ |
-| Blue-Green / Canary | ✅ | partial | partial | ❌ |
+| | ForgeNet v0.17.0 |
+|---|:---:|
+| Free self-hosted, no limits | ✅ |
+| Automatic HTTPS | ✅ |
+| French-language support | ✅ |
+| 100% local sysadmin AI | planned |
+| Native mobile app | planned |
+| Low-bandwidth / degraded mode | planned |
+| Import from other PaaS | planned |
+| XOF / mobile money billing | planned |
+| Blue-Green / Canary | planned |
+
+Compared on 21 December 2026 with ForgeNet v0.17.0, based on the READMEs of [Coolify](https://github.com/coollabsio/coolify) and [Dokploy](https://github.com/Dokploy/dokploy).
 
 ## 🏗 Architecture
 
@@ -218,6 +220,8 @@ ForgeNet follows an **open-core** model: the heart of the product is free and wi
 | **Community** | Deployments, monitoring, reverse proxy, local AI, backups — no container or server limits | Free, Apache 2.0 |
 | **Enterprise** | SSO/SAML, multi-tenant & white-label, HA, secret rotation, compliance export | On request |
 | **Managed Cloud** | ForgeNet hosted and operated by LucidForge Africa, billed in XOF | From ~5,000 XOF/month (≈ $8) |
+
+This table describes where ForgeNet is heading: what already exists is listed under [Project status](#-project-status).
 
 No Community feature is ever removed or crippled to push you toward a paid edition.
 

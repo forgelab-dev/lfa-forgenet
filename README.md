@@ -39,7 +39,7 @@ Déployez, surveillez et orchestrez vos services — avec une IA d'administratio
 
 - **Installation en une commande** sur Debian ou Ubuntu, x86_64 ou ARM64 : le serveur et Caddy en conteneurs durcis, image signée (voir [Installation](#-installation)).
 - **Déploiements Docker Compose** depuis le dashboard : mis en file, suivis en direct avec leur journal, repris au redémarrage du serveur ; état réel de chaque stack, suppression avec ou sans ses volumes.
-- **Marketplace** : un catalogue d'applications dans le dashboard. Le formulaire d'un template vérifie les valeurs avant l'installation, les mots de passe laissés vides sont générés et montrés une seule fois, et l'application installée apparaît dans Déploiements. Le catalogue publié est encore vide : les premiers templates arrivent, et le [guide des templates](templates/README.md) explique comment en écrire un.
+- **Marketplace** : un catalogue d'applications dans le dashboard. Le formulaire d'un template vérifie les valeurs avant l'installation, les mots de passe laissés vides sont générés et montrés une seule fois, et l'application installée apparaît dans Déploiements. Sept applications sont disponibles : Adminer, Gitea, MySQL, PostgreSQL, Redis (Valkey), RustFS et Uptime Kuma. Le [guide des templates](templates/README.md) explique comment en ajouter une.
 - **Domaines et HTTPS** : un domaine par service, certificat Let's Encrypt et redirection HTTPS par Caddy, rechargé à chaque changement.
 - **Surveillance** : processeur, mémoire, disque et réseau du serveur et de chaque conteneur, en direct, avec la dernière heure ; reconnexion propre sur une connexion lente ou coupée.
 - **Conteneurs** : la liste dans le dashboard ; consulter, démarrer, arrêter, redémarrer et suivre les journaux par l'API, en attendant les boutons du dashboard.
@@ -48,7 +48,7 @@ Déployez, surveillez et orchestrez vos services — avec une IA d'administratio
 - **Comptes et sécurité** : rôles administrateur et membre, droits vérifiés à chaque appel, tentatives de connexion limitées, journal d'audit.
 - **API** : contrat gRPC ([`api/proto`](api/proto)), servi aussi en Connect et gRPC-Web, avec des clients générés en TypeScript et en Dart.
 
-**Pas encore là** : retour arrière d'un déploiement, déploiement depuis Git, le stockage objet S3 en Marketplace (prévu avec **RustFS** et non MinIO, archivé, `#115`), assistant IA local, sauvegardes des applications, migration depuis les autres PaaS, client d'API à distance (`forgenet-cli`), droits par projet, et l'application mobile, dont seul le client d'API généré existe. Le détail, case par case, est dans la [matrice fonctionnelle](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) ; les choix d'architecture dans [`docs/decisions/`](docs/decisions/).
+**Pas encore là** : retour arrière d'un déploiement, déploiement depuis Git, assistant IA local, sauvegardes des applications, migration depuis les autres PaaS, client d'API à distance (`forgenet-cli`), droits par projet, et l'application mobile, dont seul le client d'API généré existe. Le détail, case par case, est dans la [matrice fonctionnelle](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md) ; les choix d'architecture dans [`docs/decisions/`](docs/decisions/).
 
 ---
 
@@ -68,11 +68,11 @@ Vos données de production — logs, métriques, secrets, bases — finissent ch
 - **Push-to-deploy** — connectez un dépôt GitHub/GitLab/Gitea, chaque push déclenche le déploiement de la branche configurée.
 - **Blue-Green & Canary** — bascule de trafic progressive, rollback automatique si le health check échoue. Zéro downtime.
 - **HTTPS automatique** — Caddy génère et renouvelle les certificats Let's Encrypt sans un octet de configuration.
-- **Marketplace 1-click** — Postgres, MySQL, MongoDB, Redis, MinIO, et un catalogue communautaire extensible.
+- **Marketplace 1-click** — Postgres, MySQL, MongoDB, Redis, RustFS, et un catalogue communautaire extensible.
 - **Monitoring temps réel** — CPU, RAM, disque, réseau par hôte et par conteneur, en streaming WebSocket.
-- **Backups vers MinIO self-hosted** — planifiés, vérifiés par checksum, restaurables en un clic. Aucun stockage cloud tiers.
+- **Backups vers RustFS self-hosted** — planifiés, vérifiés par checksum, restaurables en un clic. Aucun stockage cloud tiers.
 
-### Ce qui n'existe nulle part ailleurs
+### Ce que nous préparons
 
 | | |
 | --- | --- |
@@ -151,21 +151,23 @@ forgenet user create --username admin --email vous@exemple.org
 
 ## 🤔 Pourquoi pas Coolify ou Dokploy ?
 
-Ce sont d'excellents outils, matures et gratuits. Si vous êtes en Europe ou en Amérique du Nord et que le diagnostic assisté par IA ne vous intéresse pas, ils répondront très bien à votre besoin — nous ne prétendons pas le contraire.
+Ce sont d'excellents outils, matures et gratuits, et ils font aujourd'hui plus que ForgeNet : déploiement depuis Git, retour arrière, sauvegardes planifiées, des centaines d'applications en un clic. S'il vous faut tout cela maintenant, choisissez-les.
 
-ForgeNet existe pour ce qu'ils ne traitent pas :
+ForgeNet est plus jeune et vise autre chose : une administration en français, une IA qui reste sur votre serveur, et un outil qui supporte une mauvaise connexion. Voici où nous en sommes :
 
-| | ForgeNet | Coolify | Dokploy | CapRover |
-| --- | :---: | :---: | :---: | :---: |
-| Self-hosted gratuit, sans limite | ✅ | ✅ | ✅ | ✅ |
-| HTTPS automatique | ✅ | ✅ | ✅ | ✅ |
-| **IA d'administration 100 % locale** | ✅ | ❌ | ❌ | ❌ |
-| **App mobile native** | ✅ | ❌ | ❌ | ❌ |
-| **Mode dégradé / bas débit** | ✅ | ❌ | ❌ | ❌ |
-| **Import depuis les autres PaaS** | ✅ | ❌ | ❌ | ❌ |
-| **Facturation FCFA / Mobile Money** | ✅ | ❌ | ❌ | ❌ |
-| Support en français | ✅ | ❌ | ❌ | ❌ |
-| Blue-Green / Canary | ✅ | partiel | partiel | ❌ |
+| | ForgeNet v0.17.0 |
+| --- | :---: |
+| Self-hosted gratuit, sans limite | ✅ |
+| HTTPS automatique | ✅ |
+| Support en français | ✅ |
+| IA d'administration 100 % locale | prévu |
+| App mobile native | prévu |
+| Mode dégradé / bas débit | prévu |
+| Import depuis les autres PaaS | prévu |
+| Facturation FCFA / Mobile Money | prévu |
+| Blue-Green / Canary | prévu |
+
+Comparaison faite le 21 décembre 2026 avec ForgeNet v0.17.0, à partir des README de [Coolify](https://github.com/coollabsio/coolify) et de [Dokploy](https://github.com/Dokploy/dokploy).
 
 ## 🏗 Architecture
 
@@ -219,6 +221,8 @@ ForgeNet suit un modèle **open-core** : le cœur du produit est gratuit et le r
 | **Community** | Déploiement, monitoring, reverse proxy, IA locale, backups — sans limite de conteneurs ni de serveurs | Gratuit, Apache 2.0 |
 | **Enterprise** | SSO/SAML, multi-tenant & marque blanche, HA, rotation de secrets, export de conformité | Sur devis |
 | **Managed Cloud** | ForgeNet hébergé et opéré par LucidForge Africa, facturé en FCFA | À partir de ~5 000 FCFA/mois |
+
+Ce tableau décrit la cible : ce qui existe déjà est dans l'[État du projet](#-état-du-projet).
 
 Aucune fonctionnalité Community n'est retirée ou bridée pour pousser vers une édition payante.
 
