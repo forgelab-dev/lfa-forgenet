@@ -1,6 +1,6 @@
 # ADR-0020 : sauvegarde et restauration des applications
 
-- Statut : proposé
+- Statut : accepté (PR #187 approuvée le 2026-12-16, après la vérification de la clé de secours sur S3)
 - Date : 2026-12-16
 - Contexte : ticket #172, première étape de #167 ; s'appuie sur les ADR-0003
   (stacks Compose), 0011 (conteneur de mise à jour), 0015 (secrets chiffrés en

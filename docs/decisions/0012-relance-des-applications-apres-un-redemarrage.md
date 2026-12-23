@@ -1,6 +1,6 @@
 # ADR-0012 : relancer les applications après un redémarrage du serveur
 
-- Statut : proposé
+- Statut : accepté (PR #81 relue et fusionnée le 2026-11-16)
 - Date : 2026-11-16
 - Contexte : ticket #70, constat du test réel du 14/11 sur un VPS ; complète
   l'ADR-0003
