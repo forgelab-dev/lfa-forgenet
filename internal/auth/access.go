@@ -110,14 +110,14 @@ var access = map[string]Level{
 	forgenetv1.MarketplaceService_GetTemplate_FullMethodName:     LevelAdmin,
 	forgenetv1.MarketplaceService_InstallTemplate_FullMethodName: LevelAdmin,
 
-	// Les mesures sont ouvertes aux membres (ADR-0005, ADR-0010), sauf leurs
-	// flux gRPC, absents de l'ancienne liste.
+	// Les mesures sont ouvertes aux membres, en gRPC comme en WebSocket
+	// (ADR-0005, ADR-0010).
 	forgenetv1.MetricsService_GetSystemMetrics_FullMethodName:       LevelMember,
 	forgenetv1.MetricsService_QuerySystemMetrics_FullMethodName:     LevelMember,
-	forgenetv1.MetricsService_StreamSystemMetrics_FullMethodName:    LevelAdmin,
+	forgenetv1.MetricsService_StreamSystemMetrics_FullMethodName:    LevelMember,
 	forgenetv1.MetricsService_GetContainerMetrics_FullMethodName:    LevelMember,
 	forgenetv1.MetricsService_QueryContainerMetrics_FullMethodName:  LevelMember,
-	forgenetv1.MetricsService_StreamContainerMetrics_FullMethodName: LevelAdmin,
+	forgenetv1.MetricsService_StreamContainerMetrics_FullMethodName: LevelMember,
 	RouteMetricsSystem:        LevelMember,
 	RouteMetricsContainer:     LevelMember,
 	RouteMetricsAllContainers: LevelMember,

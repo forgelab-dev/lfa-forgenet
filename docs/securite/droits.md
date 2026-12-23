@@ -100,8 +100,8 @@ servie qu'en gRPC ; en HTTP, `/healthz` et `/readyz` sont publics.
 | `/forgenet.v1.MetricsService/GetSystemMetrics` | membre |
 | `/forgenet.v1.MetricsService/QueryContainerMetrics` | membre |
 | `/forgenet.v1.MetricsService/QuerySystemMetrics` | membre |
-| `/forgenet.v1.MetricsService/StreamContainerMetrics` | administrateur |
-| `/forgenet.v1.MetricsService/StreamSystemMetrics` | administrateur |
+| `/forgenet.v1.MetricsService/StreamContainerMetrics` | membre |
+| `/forgenet.v1.MetricsService/StreamSystemMetrics` | membre |
 
 ### forgenet.v1.ServiceLinkService
 
