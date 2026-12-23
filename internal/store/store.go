@@ -475,6 +475,36 @@ type Telemetry struct {
 	LastSentAt *time.Time
 }
 
+// AppPause note une application figée pendant une sauvegarde (ADR-0020). Elle
+// est écrite avant de figer : si ForgeNet s'arrête pendant la pause, il libère
+// ces conteneurs à son démarrage.
+type AppPause struct {
+	ProjectID  string
+	Containers []string // dans l'ordre où ils ont été figés
+	PausedAt   time.Time
+	Deadline   time.Time // au-delà, l'application repart
+}
+
+// BackupSettings sont les réglages de sauvegarde d'une application.
+type BackupSettings struct {
+	ProjectID  string
+	PauseLimit time.Duration // de 5 secondes à 10 minutes
+	UpdatedBy  string
+	UpdatedAt  time.Time
+}
+
+// BackupStore garde les pauses en cours et les réglages des sauvegardes.
+type BackupStore interface {
+	// CreateAppPause renvoie ErrConflict si l'application est déjà figée.
+	CreateAppPause(ctx context.Context, p *AppPause) error
+	// DeleteAppPause renvoie ErrNotFound si l'application n'est pas notée figée.
+	DeleteAppPause(ctx context.Context, projectID string) error
+	ListAppPauses(ctx context.Context) ([]*AppPause, error)
+	// GetBackupSettings renvoie ErrNotFound si l'application n'a pas de réglage.
+	GetBackupSettings(ctx context.Context, projectID string) (*BackupSettings, error)
+	SaveBackupSettings(ctx context.Context, s *BackupSettings) error
+}
+
 // TelemetryStore garde l'activation de la télémétrie.
 type TelemetryStore interface {
 	// GetTelemetry renvoie ErrNotFound tant que la télémétrie est désactivée.
@@ -501,6 +531,7 @@ type Store interface {
 	ActionTokens() ActionTokenStore
 	MailSettings() MailSettingsStore
 	Telemetry() TelemetryStore
+	Backups() BackupStore
 	Ping(ctx context.Context) error
 	Close() error
 }
