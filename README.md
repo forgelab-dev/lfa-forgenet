@@ -19,7 +19,7 @@ Déployez, publiez en HTTPS, surveillez et mettez à jour vos services depuis un
 
 **Français** · [English](README.en.md)
 
-[État](#-état-du-projet) · [Installation](#-installation) · [Comparatif](#-pourquoi-pas-coolify-ou-dokploy-) · [Où va ForgeNet](#-où-va-forgenet) · [Architecture](#-architecture) · [Contribuer](#-contribuer) · [Soutenir](#-soutenir-le-projet)
+[État](#-état-du-projet) · [Installation](#-installation) · [Comparatif](#-pourquoi-pas-coolify-ou-dokploy-) · [Où va ForgeNet](#-où-va-forgenet) · [Architecture](#-architecture) · [Contribuer](#%E2%80%8D-contribuer) · [Soutenir](#%EF%B8%8F-soutenir-le-projet)
 
 </div>
 

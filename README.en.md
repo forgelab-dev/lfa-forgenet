@@ -19,7 +19,7 @@ Deploy, publish over HTTPS, monitor and update your services from a dashboard, o
 
 **English** · [Français](README.md)
 
-[Status](#-project-status) · [Install](#-installation) · [Comparison](#-why-not-coolify-or-dokploy) · [Where it's heading](#-where-forgenet-is-heading) · [Architecture](#-architecture) · [Contributing](#-contributing) · [Support](#%EF%B8%8F-support-the-project)
+[Status](#-project-status) · [Install](#-installation) · [Comparison](#-why-not-coolify-or-dokploy) · [Where it's heading](#-where-forgenet-is-heading) · [Architecture](#-architecture) · [Contributing](#%E2%80%8D-contributing) · [Support](#%EF%B8%8F-support-the-project)
 
 </div>
 
