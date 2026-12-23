@@ -9,7 +9,7 @@
 
 **The sovereign, self-hosted cloud that never leaves your servers.**
 
-Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *locally*, without a single line of your logs ever reaching a third-party cloud.
+Deploy, publish over HTTPS, monitor and update your services from a dashboard, on your own server: nothing goes to a third-party cloud without your consent.
 
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev)
@@ -19,7 +19,7 @@ Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *
 
 **English** · [Français](README.md)
 
-[Features](#-features) · [Install](#-installation) · [Comparison](#-why-not-coolify-or-dokploy) · [Architecture](#-architecture) · [Contributing](#-contributing) · [Support](#%EF%B8%8F-support-the-project)
+[Status](#-project-status) · [Install](#-installation) · [Comparison](#-why-not-coolify-or-dokploy) · [Where it's heading](#-where-forgenet-is-heading) · [Architecture](#-architecture) · [Contributing](#-contributing) · [Support](#%EF%B8%8F-support-the-project)
 
 </div>
 
@@ -29,7 +29,7 @@ Deploy, monitor and orchestrate your services — with a sysadmin AI that runs *
 
 > **Alpha — v0.17.0.** <!-- x-release-please-version --> ForgeNet installs, is usable and updates itself from its dashboard, but the API, the configuration and the data may still change between releases without a guaranteed migration. Try it on a test server, not in production yet.
 >
-> ⭐ Star the repo to follow along, or read the [roadmap](docs/ForgeNet_Document_de_Projet_v2.3.0.md#6-feuille-de-route--suivi-de-projet) (in French). Changes between releases are listed in the [CHANGELOG](CHANGELOG.md).
+> ⭐ Star the repo to follow along, or follow the [1.0 roadmap](https://github.com/forgelab-dev/lfa-forgenet/milestones) and its [release criteria](https://github.com/forgelab-dev/lfa-forgenet/issues/215). Changes between releases are listed in the [CHANGELOG](CHANGELOG.md).
 
 <p align="center">
   <img src="docs/media/demo.gif" width="860" alt="Demo on a test VPS: sign-in, a Docker Compose stack deployed and followed live, then the Monitoring screen with server and container metrics">
@@ -58,28 +58,28 @@ Your production data — logs, metrics, secrets, databases — ends up on AWS, G
 
 **ForgeNet starts from the opposite assumption: nothing leaves your servers.** Not the data, not the logs, not even the AI assistant's prompts. Installs on a VPS, bare metal, or a machine under your desk.
 
-## ✨ Features
+## 🧭 Where ForgeNet is heading
 
-> This section describes **where ForgeNet is heading**. What it already does is listed under [Project status](#-project-status).
+> This section describes **the target**, not what exists today: what ForgeNet already does is listed under [Project status](#-project-status). Version 1.0 moves forward by [milestones](https://github.com/forgelab-dev/lfa-forgenet/milestones), and its [release criteria](https://github.com/forgelab-dev/lfa-forgenet/issues/215) are public.
 
-### The foundation
-- **One-click deploys** — Docker, Docker Compose, or automatic buildpack detection (Node, Python, Go, PHP, Ruby, static). No Dockerfile required.
-- **Push-to-deploy** — connect a GitHub/GitLab/Gitea repository; every push deploys the branch you configured.
-- **Blue-Green & Canary** — progressive traffic shifting with automatic rollback when a health check fails. Zero downtime.
-- **Automatic HTTPS** — Caddy issues and renews Let's Encrypt certificates without a byte of configuration.
-- **1-click marketplace** — Postgres, MySQL, MongoDB, Redis, RustFS, plus an extensible community catalogue.
-- **Real-time monitoring** — CPU, RAM, disk and network per host and per container, streamed over WebSocket.
-- **Backups to self-hosted RustFS** — scheduled, checksum-verified, restorable in one click. No third-party object storage.
+### For 1.0
 
-### What we are working on
+- **Backup and restore** — applications and their databases backed up on the server or to S3 storage (RustFS or external), on a schedule, with restores tested automatically. No cloud storage imposed.
+- **Alerts** — get notified by email, Discord, Slack, Telegram or webhook when a service goes down or the disk fills up.
+- **Rollback** — return to an application's previous version in one click, and automatically when a deployment fails its health check.
+- **Deploy from GitHub** — build the image from a Dockerfile and deploy every push to the chosen branch, even on a server without a domain.
+- **Proven security** — every API method classified and tested, secrets key rotation, updates proven by a failure test, a written threat model.
+
+### Later
 
 | | |
 |---|---|
-| 🧠 **100% local sysadmin AI** | An [Ollama](https://ollama.com)-powered assistant that analyses your logs, audits your security posture and suggests right-sizing — **with zero external API calls**. Your logs never leave the machine. Decisive in banking and government contexts. |
+| 🧠 **100% local sysadmin AI** | An [Ollama](https://ollama.com)-powered assistant that will analyse your logs, audit your security posture and suggest right-sizing — **with zero external API calls**. It will be optional and off by default, so it never weighs on small servers. |
 | 📶 **Built for low bandwidth** | Degraded mode with a local command queue, automatic replay when connectivity returns, differential sync and compressed streams. Designed for real-world networks, not for a well-connected European datacentre. |
-| 📱 **Native mobile app (Flutter)** | Live monitoring, SSH terminal, push alerts and emergency restarts — behind biometric confirmation. The "3 a.m. incident" case, taken seriously. |
-| 🔄 **Migrate from your current tools** | Automatic import of your Coolify, CapRover, Dokploy and Portainer projects. Switching takes minutes, not a weekend. |
-| 🌍 **Local sovereignty and billing** | Data residency in the ECOWAS/OHADA region, billing in XOF (mobile money, card) or via PayPal, and French-language support. |
+| 📱 **Native mobile app (Flutter)** | Live monitoring, terminal, push alerts and emergency restarts, behind biometric confirmation. The "3 a.m. incident" case, taken seriously. |
+| 🔄 **Migrate from your current tools** | Import of your Coolify, CapRover, Dokploy and Portainer projects. |
+| 🚦 **Advanced deployments** | Blue-Green and Canary, GitLab and Gitea, buildpack detection without a Dockerfile. |
+| 🌍 **Local sovereignty and billing** | Data residency in the ECOWAS/OHADA region, billing in XOF (mobile money, card) for the hosted offer, and French-language support. |
 
 > The exhaustive list — 150+ features across 5 modules — lives in the **[feature matrix](docs/ForgeNet_Matrice_Fonctionnelle_Complete_Dev.md)** (in French).
 
