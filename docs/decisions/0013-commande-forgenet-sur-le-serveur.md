@@ -1,6 +1,6 @@
 # ADR-0013 : commande `forgenet` d'administration sur le serveur
 
-- Statut : proposé
+- Statut : accepté (PR #84 relue et fusionnée le 2026-11-16)
 - Date : 2026-11-16
 - Contexte : ticket #71 ; complète l'ADR-0009 (installation) et l'ADR-0011
   (mise à jour)

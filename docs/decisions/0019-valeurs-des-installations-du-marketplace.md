@@ -1,6 +1,6 @@
 # ADR-0019 : valeurs des installations du Marketplace
 
-- Statut : proposé (PR du lot 2 de #116)
+- Statut : accepté (lot 2 de #116, PR #126 relue et fusionnée le 2026-11-23)
 - Date : 2026-11-23
 - Contexte : issue #116 (installer un template en un clic) ; complète
   l'ADR-0018 (format des templates) sans le contredire ; s'appuie sur les
