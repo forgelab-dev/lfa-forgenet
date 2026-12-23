@@ -85,6 +85,10 @@ jobs:
 
       - name: Setup Buf
         uses: bufbuild/buf-setup-action@v1
+        # Sans jeton, l'action interroge l'API de GitHub en anonyme, et la
+        # limite est partagée par tous les runners de la même adresse.
+        with:
+          github_token: ${{ github.token }}
 
       - name: Check format
         run: buf format --diff --exit-code
