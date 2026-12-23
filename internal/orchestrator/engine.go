@@ -48,6 +48,15 @@ type Port struct {
 // mise à jour, il les sépare des applications déployées.
 const SystemLabel = "forgenet.system"
 
+// StackContainer est un conteneur d'une stack Compose, avec les services de la
+// même stack dont il dépend (depends_on).
+type StackContainer struct {
+	ID        string
+	Service   string
+	DependsOn []string
+	State     State
+}
+
 // Container décrit un conteneur tel que le moteur le rapporte.
 type Container struct {
 	ID        string
