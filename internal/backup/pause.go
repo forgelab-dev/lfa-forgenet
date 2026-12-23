@@ -1,0 +1,449 @@
+package backup
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/rs/zerolog"
+
+	"github.com/forgelab-dev/lfa-forgenet/internal/deploy"
+	"github.com/forgelab-dev/lfa-forgenet/internal/orchestrator"
+	"github.com/forgelab-dev/lfa-forgenet/internal/store"
+)
+
+// DefaultPauseLimit est la durée maximale d'une pause sans réglage propre à
+// l'application (ADR-0020).
+const DefaultPauseLimit = 60 * time.Second
+
+// Errors.
+var (
+	// ErrAlreadyFrozen : l'application est déjà figée par une autre opération.
+	ErrAlreadyFrozen = errors.New("application déjà figée")
+	// ErrNothingToFreeze : aucun conteneur de l'application ne tourne.
+	ErrNothingToFreeze = errors.New("aucun conteneur en marche à figer")
+	// ErrPauseExpired : la pause a dépassé sa durée maximale, et l'application
+	// est repartie. La copie faite pendant la pause doit être abandonnée.
+	ErrPauseExpired = errors.New("la pause a dépassé sa durée maximale : l'application est repartie")
+)
+
+// Containers fige et libère les conteneurs : *docker.Engine.
+type Containers interface {
+	StackContainers(ctx context.Context, project string) ([]orchestrator.StackContainer, error)
+	Pause(ctx context.Context, id string) error
+	// Unpause ne renvoie pas d'erreur pour un conteneur qui n'est plus figé ou
+	// qui a disparu.
+	Unpause(ctx context.Context, id string) error
+}
+
+// Réglages de la reprise : elle doit aboutir même si l'appelant abandonne.
+const (
+	releaseTimeout  = 30 * time.Second
+	releaseAttempts = 3
+	releaseBackoff  = time.Second
+	recoverRetry    = 10 * time.Second
+)
+
+// Freezer fige une application le temps du second passage d'une sauvegarde,
+// et garantit qu'elle repart : à la fin de la copie, à l'échéance de la pause,
+// à l'arrêt de ForgeNet, ou à son démarrage s'il a été interrompu.
+type Freezer struct {
+	containers   Containers
+	settings     store.BackupStore
+	logger       zerolog.Logger
+	defaultLimit time.Duration
+	now          func() time.Time
+	backoff      time.Duration
+	retry        time.Duration
+
+	mu     sync.Mutex
+	active map[string]*Freeze
+
+	started  chan struct{}
+	done     chan struct{}
+	stop     chan struct{}
+	stopOnce sync.Once
+}
+
+// FreezerOption règle le Freezer.
+type FreezerOption func(*Freezer)
+
+// WithDefaultPauseLimit remplace la durée maximale par défaut, pour les tests.
+func WithDefaultPauseLimit(d time.Duration) FreezerOption {
+	return func(f *Freezer) { f.defaultLimit = d }
+}
+
+// WithClock remplace l'horloge des dates notées en base, pour les tests.
+func WithClock(now func() time.Time) FreezerOption {
+	return func(f *Freezer) { f.now = now }
+}
+
+// WithRetryDelays remplace les attentes entre deux essais de reprise, et entre
+// deux essais de la libération au démarrage, pour les tests.
+func WithRetryDelays(release, recovery time.Duration) FreezerOption {
+	return func(f *Freezer) { f.backoff, f.retry = release, recovery }
+}
+
+// NewFreezer prépare le Freezer. Start libère les applications restées figées.
+func NewFreezer(c Containers, s store.BackupStore, logger zerolog.Logger, opts ...FreezerOption) *Freezer {
+	f := &Freezer{
+		containers:   c,
+		settings:     s,
+		logger:       logger,
+		defaultLimit: DefaultPauseLimit,
+		now:          func() time.Time { return time.Now().UTC() },
+		backoff:      releaseBackoff,
+		retry:        recoverRetry,
+		active:       make(map[string]*Freeze),
+		started:      make(chan struct{}),
+		done:         make(chan struct{}),
+		stop:         make(chan struct{}),
+	}
+	for _, opt := range opts {
+		opt(f)
+	}
+	return f
+}
+
+// Freeze fige les conteneurs en marche de l'application, ceux qui dépendent
+// d'un autre service avant lui. La pause est notée en base avant de figer quoi
+// que ce soit. Au-delà de la durée maximale, l'application repart seule et
+// Expired est fermé.
+func (f *Freezer) Freeze(ctx context.Context, projectID string) (*Freeze, error) {
+	if !deploy.ValidProjectID(projectID) {
+		return nil, fmt.Errorf("%w : projet %q", orchestrator.ErrInvalidArgument, projectID)
+	}
+	limit, err := f.limit(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	all, err := f.containers.StackContainers(ctx, deploy.StackName(projectID))
+	if err != nil {
+		return nil, err
+	}
+	order := pauseOrder(all)
+	if len(order) == 0 {
+		return nil, ErrNothingToFreeze
+	}
+
+	fz := &Freeze{
+		freezer: f, projectID: projectID, containers: order, limit: limit,
+		expired: make(chan struct{}), released: make(chan struct{}),
+	}
+	// La place est réservée avant tout : une seule pause par application, et
+	// Recover ne touche pas à une application en train d'être figée.
+	f.mu.Lock()
+	if _, busy := f.active[projectID]; busy {
+		f.mu.Unlock()
+		return nil, ErrAlreadyFrozen
+	}
+	f.active[projectID] = fz
+	f.mu.Unlock()
+
+	now := f.now()
+	pause := &store.AppPause{ProjectID: projectID, Containers: order, PausedAt: now, Deadline: now.Add(limit)}
+	if err := f.settings.CreateAppPause(ctx, pause); err != nil {
+		f.mu.Lock()
+		delete(f.active, projectID)
+		f.mu.Unlock()
+		if errors.Is(err, store.ErrConflict) {
+			return nil, ErrAlreadyFrozen
+		}
+		return nil, err
+	}
+
+	// L'échéance part de la note, et attend la fin de la pause (fz.mu) : elle
+	// libère alors tous les conteneurs, même si Docker a été lent.
+	fz.mu.Lock()
+	fz.timer = time.AfterFunc(limit, fz.expire)
+	for i, id := range order {
+		if err := f.containers.Pause(ctx, id); err != nil {
+			// Ceux déjà figés repartent, et la note est effacée.
+			fz.state = resumed
+			fz.timer.Stop()
+			fz.containers = order[:i]
+			fz.mu.Unlock()
+			fz.err = fz.release(ctx)
+			close(fz.released)
+			return nil, errors.Join(fmt.Errorf("pause de %s : %w", projectID, err), fz.err)
+		}
+	}
+	fz.mu.Unlock()
+	f.logger.Info().Str("project_id", projectID).Int("conteneurs", len(order)).Dur("limite", limit).Msg("application figée")
+	return fz, nil
+}
+
+// limit renvoie la durée maximale de la pause de l'application.
+func (f *Freezer) limit(ctx context.Context, projectID string) (time.Duration, error) {
+	s, err := f.settings.GetBackupSettings(ctx, projectID)
+	if errors.Is(err, store.ErrNotFound) {
+		return f.defaultLimit, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	return s.PauseLimit, nil
+}
+
+// pauseOrder garde les conteneurs en marche, rangés pour la pause : un service
+// passe avant ceux dont il dépend, pour qu'aucun service figé plus tard
+// n'attende une base déjà figée. Les égalités sont rangées par nom.
+func pauseOrder(all []orchestrator.StackContainer) []string {
+	byService := map[string][]string{}
+	for _, c := range all {
+		if c.State == orchestrator.StateRunning {
+			byService[c.Service] = append(byService[c.Service], c.ID)
+		}
+	}
+	// dependents[s] : services en marche qui dépendent de s.
+	dependents := map[string]int{}
+	deps := map[string][]string{}
+	for _, c := range all {
+		if _, running := byService[c.Service]; !running || deps[c.Service] != nil {
+			continue
+		}
+		deps[c.Service] = []string{}
+		for _, d := range c.DependsOn {
+			if _, running := byService[d]; running && d != c.Service && !slices.Contains(deps[c.Service], d) {
+				deps[c.Service] = append(deps[c.Service], d)
+				dependents[d]++
+			}
+		}
+	}
+	// Kahn : d'abord les services dont rien ne dépend.
+	var ready, order []string
+	for s := range byService {
+		if dependents[s] == 0 {
+			ready = append(ready, s)
+		}
+	}
+	for len(ready) > 0 {
+		slices.Sort(ready)
+		s := ready[0]
+		ready = ready[1:]
+		ids := slices.Clone(byService[s])
+		slices.Sort(ids)
+		order = append(order, ids...)
+		delete(byService, s)
+		for _, d := range deps[s] {
+			if dependents[d]--; dependents[d] == 0 {
+				ready = append(ready, d)
+			}
+		}
+	}
+	// Une boucle de dépendances, que Compose refuse : le reste par nom.
+	rest := make([]string, 0, len(byService))
+	for s := range byService {
+		rest = append(rest, s)
+	}
+	slices.SortFunc(rest, cmp.Compare)
+	for _, s := range rest {
+		ids := slices.Clone(byService[s])
+		slices.Sort(ids)
+		order = append(order, ids...)
+	}
+	return order
+}
+
+// Recover libère les applications notées figées par un ForgeNet interrompu,
+// les bases d'abord. Une note n'est effacée que si tous ses conteneurs sont
+// libres.
+func (f *Freezer) Recover(ctx context.Context) error {
+	pauses, err := f.settings.ListAppPauses(ctx)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, p := range pauses {
+		f.mu.Lock()
+		_, mine := f.active[p.ProjectID]
+		f.mu.Unlock()
+		if mine {
+			continue
+		}
+		if err := f.unpauseAll(ctx, p.Containers); err != nil {
+			errs = append(errs, fmt.Errorf("reprise de %s : %w", p.ProjectID, err))
+			continue
+		}
+		if err := f.settings.DeleteAppPause(ctx, p.ProjectID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			errs = append(errs, err)
+			continue
+		}
+		f.logger.Warn().Str("project_id", p.ProjectID).Time("figee_le", p.PausedAt).
+			Msg("application restée figée par un arrêt de ForgeNet : libérée")
+	}
+	return errors.Join(errs...)
+}
+
+// unpauseAll libère les conteneurs dans l'ordre inverse de la pause.
+func (f *Freezer) unpauseAll(ctx context.Context, ids []string) error {
+	var errs []error
+	for _, id := range slices.Backward(ids) {
+		if err := f.containers.Unpause(ctx, id); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// Start libère les applications restées figées, et recommence tant que Docker
+// ou la base ne répondent pas.
+func (f *Freezer) Start() error {
+	close(f.started)
+	defer close(f.done)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		select {
+		case <-f.stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	for {
+		err := f.Recover(ctx)
+		if err == nil || ctx.Err() != nil {
+			return nil
+		}
+		f.logger.Warn().Err(err).Dur("nouvel_essai", f.retry).Msg("libération des applications restées figées incomplète")
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(f.retry):
+		}
+	}
+}
+
+// Shutdown libère toutes les applications figées par ce ForgeNet : un arrêt
+// propre ne laisse rien de figé.
+func (f *Freezer) Shutdown(ctx context.Context) error {
+	f.stopOnce.Do(func() { close(f.stop) })
+	f.mu.Lock()
+	active := make([]*Freeze, 0, len(f.active))
+	for _, fz := range f.active {
+		active = append(active, fz)
+	}
+	f.mu.Unlock()
+	var errs []error
+	for _, fz := range active {
+		if err := fz.Resume(ctx); err != nil && !errors.Is(err, ErrPauseExpired) {
+			errs = append(errs, err)
+		}
+	}
+	select {
+	case <-f.started:
+	default:
+		return errors.Join(errs...)
+	}
+	select {
+	case <-f.done:
+	case <-ctx.Done():
+		errs = append(errs, ctx.Err())
+	}
+	return errors.Join(errs...)
+}
+
+// Freeze est une application figée.
+type Freeze struct {
+	freezer    *Freezer
+	projectID  string
+	containers []string
+	limit      time.Duration
+	timer      *time.Timer
+
+	mu       sync.Mutex
+	state    freezeState
+	err      error
+	expired  chan struct{}
+	released chan struct{}
+}
+
+type freezeState int
+
+const (
+	frozen freezeState = iota
+	resumed
+	expiredState
+)
+
+// Expired est fermé quand la pause a atteint sa durée maximale et que
+// l'application est repartie : la copie en cours doit être abandonnée.
+func (fz *Freeze) Expired() <-chan struct{} { return fz.expired }
+
+// Limit est la durée maximale de cette pause.
+func (fz *Freeze) Limit() time.Duration { return fz.limit }
+
+// Resume libère l'application, les bases d'abord, et efface la note. Elle
+// aboutit même si ctx est annulé. Après l'échéance, l'application est déjà
+// repartie : Resume renvoie ErrPauseExpired. Un second appel ne fait rien.
+func (fz *Freeze) Resume(ctx context.Context) error {
+	fz.mu.Lock()
+	switch fz.state {
+	case expiredState:
+		fz.mu.Unlock()
+		<-fz.released
+		return errors.Join(ErrPauseExpired, fz.err)
+	case resumed:
+		fz.mu.Unlock()
+		<-fz.released
+		return fz.err
+	}
+	fz.state = resumed
+	fz.timer.Stop()
+	fz.mu.Unlock()
+	fz.err = fz.release(ctx)
+	close(fz.released)
+	return fz.err
+}
+
+// expire est appelé à l'échéance de la pause.
+func (fz *Freeze) expire() {
+	fz.mu.Lock()
+	if fz.state != frozen {
+		fz.mu.Unlock()
+		return
+	}
+	fz.state = expiredState
+	fz.mu.Unlock()
+	fz.freezer.logger.Warn().Str("project_id", fz.projectID).Dur("limite", fz.limit).
+		Msg("pause trop longue : l'application repart, la copie est abandonnée")
+	fz.err = fz.release(context.Background())
+	close(fz.expired)
+	close(fz.released)
+}
+
+// release libère les conteneurs, en réessayant, puis efface la note. Si la
+// reprise échoue malgré tout, la note reste : le prochain démarrage de ForgeNet
+// libérera l'application.
+func (fz *Freeze) release(ctx context.Context) error {
+	f := fz.freezer
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	defer cancel()
+	var err error
+	for attempt := range releaseAttempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+			case <-time.After(f.backoff):
+			}
+		}
+		if err = f.unpauseAll(ctx, fz.containers); err == nil {
+			break
+		}
+	}
+	f.mu.Lock()
+	delete(f.active, fz.projectID)
+	f.mu.Unlock()
+	if err != nil {
+		f.logger.Error().Err(err).Str("project_id", fz.projectID).Msg("reprise de l'application impossible : nouvel essai au prochain démarrage")
+		return fmt.Errorf("reprise de %s : %w", fz.projectID, err)
+	}
+	if err := f.settings.DeleteAppPause(ctx, fz.projectID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	return nil
+}
