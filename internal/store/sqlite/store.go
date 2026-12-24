@@ -26,6 +26,7 @@ type sqliteStore struct {
 	actions     store.ActionTokenStore
 	mail        store.MailSettingsStore
 	telemetry   store.TelemetryStore
+	secrets     store.SecretStore
 	backups     store.BackupStore
 }
 
@@ -85,6 +86,7 @@ func Open(ctx context.Context, cfg config.DatabaseConfig) (store.Store, error) {
 	s.actions = newActionTokensStore(db)
 	s.mail = newMailSettingsStore(db)
 	s.telemetry = newTelemetryStore(db)
+	s.secrets = &secretsStore{db: db}
 	s.backups = newBackupsStore(db)
 
 	return s, nil
@@ -124,6 +126,10 @@ func (s *sqliteStore) MailSettings() store.MailSettingsStore {
 
 func (s *sqliteStore) Telemetry() store.TelemetryStore {
 	return s.telemetry
+}
+
+func (s *sqliteStore) Secrets() store.SecretStore {
+	return s.secrets
 }
 
 func (s *sqliteStore) Backups() store.BackupStore {
