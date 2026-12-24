@@ -21,6 +21,7 @@ jobs:
       mobile: ${{ steps.filter.outputs.mobile }}
       deploy: ${{ steps.filter.outputs.deploy }}
       telemetrie: ${{ steps.filter.outputs.telemetrie }}
+      maj: ${{ steps.filter.outputs.maj }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -66,6 +67,14 @@ jobs:
               - 'deploy/telemetrie/**'
               - 'internal/telemetry/**'
               - 'testdata/telemetrie/**'
+              - '.github/workflows/ci.yml'
+            # La mise à jour avec un vrai Docker (#210). La pull request de
+            # release touche deploy/install.sh : le test tourne avant chaque
+            # release.
+            maj:
+              - 'deploy/**'
+              - 'internal/update/**'
+              - 'cmd/forgenet-server/update_cmd.go'
               - '.github/workflows/ci.yml'
 
   buf:
@@ -236,7 +245,7 @@ jobs:
 
       # shellcheck est fourni par l'image ubuntu-latest des runners.
       - name: Lint install script and admin command
-        run: shellcheck deploy/install.sh deploy/forgenet deploy/tests/forgenet_test.sh deploy/tests/install_test.sh
+        run: shellcheck deploy/install.sh deploy/forgenet deploy/tests/forgenet_test.sh deploy/tests/install_test.sh deploy/tests/maj_vrai_docker.sh
 
       # Doublures de docker et de id : aucun conteneur, aucun droit root.
       - name: Test admin command
@@ -260,6 +269,22 @@ jobs:
 
       - name: Check image runs as non-root
         run: test "$(docker image inspect forgenet-server:ci --format '{{.Config.User}}')" = "10001:10001"
+
+  # Installe ForgeNet, rate une mise à jour vers une image cassée (retour
+  # arrière attendu), en réussit une, puis restaure une sauvegarde (#210).
+  maj:
+    name: Mise à jour avec un vrai Docker
+    needs: changes
+    if: needs.changes.outputs.maj == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Installer, rater, réussir, restaurer
+        run: sudo FORGENET_E2E=1 bash deploy/tests/maj_vrai_docker.sh
 
   # Le point de collecte de la télémétrie (ADR-0017), sur le moteur de
   # Cloudflare en local : rien n'est publié, aucun compte n'est utilisé.
@@ -346,15 +371,15 @@ jobs:
           retention-days: 7
 
   all-checks-pass:
-    needs: [buf, go, web, e2e, mobile, deploy, telemetrie]
+    needs: [buf, go, web, e2e, mobile, deploy, telemetrie, maj]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Verify all required checks
         run: |
-          echo "buf=${{ needs.buf.result }} go=${{ needs.go.result }} web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} mobile=${{ needs.mobile.result }} deploy=${{ needs.deploy.result }} telemetrie=${{ needs.telemetrie.result }}"
+          echo "buf=${{ needs.buf.result }} go=${{ needs.go.result }} web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} mobile=${{ needs.mobile.result }} deploy=${{ needs.deploy.result }} telemetrie=${{ needs.telemetrie.result }} maj=${{ needs.maj.result }}"
           fail=0
-          for r in "${{ needs.buf.result }}" "${{ needs.go.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.mobile.result }}" "${{ needs.deploy.result }}" "${{ needs.telemetrie.result }}"; do
+          for r in "${{ needs.buf.result }}" "${{ needs.go.result }}" "${{ needs.web.result }}" "${{ needs.e2e.result }}" "${{ needs.mobile.result }}" "${{ needs.deploy.result }}" "${{ needs.telemetrie.result }}" "${{ needs.maj.result }}"; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
               fail=1
             fi
