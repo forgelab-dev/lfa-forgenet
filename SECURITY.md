@@ -40,6 +40,8 @@ Nous pratiquons la **divulgation coordonnée** : merci de ne rien publier avant 
 
 ## Périmètre
 
+Ce que ForgeNet protège, contre qui, et ce qu'il ne protège pas : [`docs/securite/modele-de-menace.md`](docs/securite/modele-de-menace.md).
+
 **Dans le périmètre** : le code de ce dépôt (`cmd/`, `internal/`, `pkg/`, `api/`, `web/`, `mobile/`, `deploy/`, `templates/`).
 
 **Hors périmètre** :
@@ -55,5 +57,7 @@ Nous pratiquons la **divulgation coordonnée** : merci de ne rien publier avant 
 ForgeNet is **alpha** since v0.1.0: security fixes ship for the latest minor release and `main` only. An alpha release is not meant for production.
 
 **Never report a vulnerability through a public issue, discussion or pull request.** Use GitHub's private reporting (**Security** tab → **Report a vulnerability**, or [this form](https://github.com/forgelab-dev/lfa-forgenet/security/advisories/new)). Without a GitHub account, email **contact@lucidforgeafrica.com** with "ForgeNet security" as the subject and no technical details in that first message; we will reply with a confidential channel.
+
+What ForgeNet protects, against whom, and what it does not protect: [`docs/securite/modele-de-menace.md`](docs/securite/modele-de-menace.md) (in French, with an English summary).
 
 We acknowledge reports within 72 business hours and give a first assessment within 7 days. We follow coordinated disclosure: please do not publish anything before the fix is released, or 90 days after your report at the latest. With your consent, you will be credited in the advisory.
