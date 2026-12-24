@@ -88,7 +88,7 @@ Le cœur du produit — déploiement, monitoring, reverse proxy, IA locale — r
 - [ ] **Mode dégradé** : file d'attente locale des commandes/déploiements en cas de coupure, rejeu automatique au retour du réseau `🔓 CE`
 - [ ] Compression et agrégation des flux de logs/metrics avant transmission (économie de bande passante) `🔓 CE` — *v0.1.0, en partie : flux WebSocket compressés (permessage-deflate) et relevé de tous les conteneurs en un message ; pas encore pour les journaux*
 - [ ] Synchronisation différentielle (delta uniquement) entre agents et control plane `🔓 CE`
-- [ ] Mode "faible bande passante" pour le dashboard (désactive le streaming temps réel, polling espacé) `🔓 CE`
+- [x] Mode "faible bande passante" pour le dashboard (désactive le streaming temps réel, polling espacé) `🔓 CE` — *#181 : « mode économe » de l'écran Surveillance, choix du navigateur gardé d'une visite à l'autre, relève une fois par minute ou sur demande, proposé quand la liaison se coupe souvent ; la file d'attente des commandes reste au « Mode dégradé »*
 
 ### 1.8 Intégration IA & Télémétrie
 - [ ] Endpoint interne exposant logs/metrics formatés au moteur Ollama `🔓 CE`

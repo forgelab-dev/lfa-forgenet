@@ -13,15 +13,29 @@ import { SocketClosed } from './socket';
  * - `reconnecting` : coupure, nouvel essai à `retryAt` ;
  * - `paused` : onglet caché, flux fermé pour ménager la connexion ;
  * - `gone` : ce qui était suivi a disparu (conteneur arrêté) ;
- * - `error` : refus définitif, avec sa raison.
+ * - `error` : refus définitif, avec sa raison ;
+ * - `economy` : pas de direct, relève espacée (mode économe, #181) : `at` est
+ *   l'heure de la dernière relève réussie, `error` la raison de la dernière ratée.
  */
 export type LiveStatus =
+  | { state: 'economy'; at?: number; loading: boolean; error?: string }
   | { state: 'connecting' }
   | { state: 'live' }
   | { state: 'reconnecting'; retryAt: number }
   | { state: 'paused' }
   | { state: 'gone' }
   | { state: 'error'; message: string };
+
+/**
+ * Des chiffres à jour : en direct, ou relevés sans erreur en mode économe.
+ * Sinon, l'écran les grise et dit de quand ils datent.
+ */
+export function isFresh(status: LiveStatus): boolean {
+  return (
+    status.state === 'live' ||
+    (status.state === 'economy' && status.error === undefined && status.at !== undefined)
+  );
+}
 
 /**
  * Une ouverture du flux : rattraper ce qui manque (historique), puis suivre
