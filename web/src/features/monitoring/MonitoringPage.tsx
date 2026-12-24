@@ -1,5 +1,5 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Boxes, LoaderCircle, RefreshCw } from 'lucide-react';
+import { Boxes, LoaderCircle, RefreshCw, SignalLow } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 
@@ -8,6 +8,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { UserRole } from '../../gen/forgenet/v1/auth_pb';
 import { ContainerState, type Container } from '../../gen/forgenet/v1/container_pb';
 import { useEconomy } from '../../lib/live/economy';
+import { useFlakyLink } from '../../lib/live/flaky';
 import { isFresh, type LiveStatus } from '../../lib/live/useLive';
 import { useNow } from '../../lib/live/useNow';
 import { useApi, useCurrentUser } from '../auth/session';
@@ -59,6 +60,7 @@ export function MonitoringPage() {
   const [economy, setEconomy] = useEconomy();
 
   const status = combined(host.status, fleet.status);
+  const suggestion = useFlakyLink(status.state);
   const hostStale = !isFresh(host.status) && host.latest !== undefined;
   const fleetStale = !isFresh(fleet.status) && fleet.sweepAt !== undefined;
   const refreshing = status.state === 'economy' && status.loading;
@@ -96,6 +98,30 @@ export function MonitoringPage() {
         }
       />
 
+      {suggestion.flaky && !economy && (
+        <div
+          role="status"
+          className="animate-rise mt-6 flex max-w-3xl flex-wrap items-start gap-x-4 gap-y-3 rounded-lg border border-warn-400/40 bg-iron-900 px-5 py-4"
+        >
+          <SignalLow aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warn-400" />
+          <p className="min-w-0 flex-1 basis-64 text-sm text-iron-100">
+            La liaison se coupe souvent. Le mode économe ferme le direct et relit les mesures une
+            fois par minute, ou quand vous le demandez : beaucoup moins de données échangées.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="quiet" onClick={() => setEconomy(true)}>
+              Passer en mode économe
+            </Button>
+            <button
+              type="button"
+              onClick={suggestion.dismiss}
+              className="min-h-11 px-2 text-sm text-iron-300 underline underline-offset-4 hover:text-iron-100"
+            >
+              Garder le direct
+            </button>
+          </div>
+        </div>
+      )}
 
       {host.status.state === 'error' && (
         <p
