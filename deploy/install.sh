@@ -894,7 +894,13 @@ rotate_secret_key() {
 	previous="$(get_env FORGENET_SECRET_KEY_PREVIOUS)"
 	[ -n "$current" ] || die "aucune clé des secrets dans $INSTALL_DIR/.env : rien à changer (une mise à jour la crée)"
 	image="$(docker inspect -f '{{.Config.Image}}' forgenet-server 2>/dev/null)" || die "conteneur forgenet-server introuvable"
-	if [ -n "$previous" ]; then
+	if [ -n "$previous" ] && [ "$previous" = "$current" ]; then
+		# Arrêt entre les deux écritures de .env : l'ancienne clé est gardée,
+		# la nouvelle n'a jamais été écrite, et rien n'a été rechiffré.
+		info "Reprise de la rotation de la clé des secrets interrompue avant la nouvelle clé"
+		current="$(new_secret_key)"
+		set_env FORGENET_SECRET_KEY "$current"
+	elif [ -n "$previous" ]; then
 		info "Reprise de la rotation de la clé des secrets interrompue"
 	else
 		backup_installed "rotation-cle"
