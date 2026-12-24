@@ -16,7 +16,12 @@ import (
 
 // OfficialImage est la seule image qu'une mise à jour accepte d'installer :
 // une fiche qui en désigne une autre est refusée.
-const OfficialImage = "ghcr.io/forgelab-dev/forgenet-server"
+//
+// C'est une variable pour une seule raison : le test de mise à jour avec un
+// vrai Docker (deploy/tests/maj_vrai_docker.sh) construit une image qui la
+// remplace par -ldflags -X, pour viser un registre local. Une image publiée
+// garde cette valeur : la release ne passe pas ce réglage.
+var OfficialImage = "ghcr.io/forgelab-dev/forgenet-server"
 
 // ReleaseFile est le nom de la fiche jointe à chaque release GitHub.
 const ReleaseFile = "forgenet-release.json"
