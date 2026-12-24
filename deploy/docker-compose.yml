@@ -54,6 +54,8 @@ services:
       # Clé qui chiffre en base le mot de passe du relais réglé depuis le
       # dashboard (ADR-0015) ; vide, le relais se règle par install.sh seul.
       FORGENET_SECRETS_KEY: ${FORGENET_SECRET_KEY:-}
+      # L'ancienne clé, présente seulement pendant une rotation (#209).
+      FORGENET_SECRETS_PREVIOUS_KEY: ${FORGENET_SECRET_KEY_PREVIOUS:-}
       # Métriques de l'hôte, pas du seul conteneur.
       HOST_PROC: /host/proc
       # Dossier d'installation sur l'hôte : le conteneur de mise à jour y

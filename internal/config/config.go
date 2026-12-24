@@ -273,6 +273,27 @@ type SecretsConfig struct {
 	// (FORGENET_SECRET_KEY). Vide : ces réglages ne se changent pas depuis le
 	// dashboard, et le reste marche.
 	Key string `mapstructure:"key"`
+	// PreviousKey : l'ancienne clé, présente seulement pendant une rotation
+	// (FORGENET_SECRET_KEY_PREVIOUS, #209). Elle ouvre les secrets pas encore
+	// rechiffrés ; rien n'est plus chiffré avec elle.
+	PreviousKey string `mapstructure:"previous_key"`
+}
+
+func (s SecretsConfig) validate() error {
+	if s.Key != "" {
+		if _, err := sealed.ParseKey(s.Key); err != nil {
+			return fmt.Errorf("secrets.key : %w", err)
+		}
+	}
+	if s.PreviousKey != "" {
+		if s.Key == "" {
+			return errors.New("secrets.previous_key sans secrets.key : la clé précédente ne sert que pendant une rotation")
+		}
+		if _, err := sealed.ParseKey(s.PreviousKey); err != nil {
+			return fmt.Errorf("secrets.previous_key : %w", err)
+		}
+	}
+	return nil
 }
 
 // MarketplaceConfig règle le catalogue du Marketplace (ADR-0018, ADR-0019).
@@ -403,10 +424,8 @@ func (c *Config) Validate() error {
 	if err := c.SMTP.Validate(); err != nil {
 		return err
 	}
-	if c.Secrets.Key != "" {
-		if _, err := sealed.ParseKey(c.Secrets.Key); err != nil {
-			return fmt.Errorf("secrets.key : %w", err)
-		}
+	if err := c.Secrets.validate(); err != nil {
+		return err
 	}
 	if c.Marketplace.Dir != "" && !filepath.IsAbs(c.Marketplace.Dir) {
 		return fmt.Errorf("marketplace.dir doit être un chemin absolu : %q", c.Marketplace.Dir)
@@ -468,6 +487,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("smtp.from", "")
 	v.SetDefault("smtp.tls", SMTPStartTLS)
 	v.SetDefault("secrets.key", "")
+	v.SetDefault("secrets.previous_key", "")
 	v.SetDefault("marketplace.dir", "")
 
 	v.SetDefault("proxy.enabled", false)

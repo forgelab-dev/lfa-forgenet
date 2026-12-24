@@ -87,6 +87,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	if len(args) > 0 && args[0] == "telemetry" {
 		return runTelemetry(ctx, args[1:], stdout)
 	}
+	if len(args) > 0 && args[0] == "secrets" {
+		return runSecrets(ctx, args[1:], stdin, stdout)
+	}
 
 	flags := flag.NewFlagSet("forgenet-server", flag.ContinueOnError)
 	var (
