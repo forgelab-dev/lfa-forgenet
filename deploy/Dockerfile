@@ -34,10 +34,14 @@ ARG GIT_COMMIT=unknown
 ARG BUILD_DATE=unknown
 ARG TARGETOS
 ARG TARGETARCH
+# Réglages de plus, pour le seul test de mise à jour avec un vrai Docker
+# (deploy/tests/maj_vrai_docker.sh) : il y vise un registre et un faux GitHub
+# locaux. Vide pour toute image publiée.
+ARG EXTRA_LDFLAGS=""
 # SQLite en Go pur (modernc) : binaire statique, sans cgo, donc compilable
 # pour une autre architecture.
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-    -ldflags "-s -w -X github.com/forgelab-dev/lfa-forgenet/internal/version.Version=${VERSION} -X github.com/forgelab-dev/lfa-forgenet/internal/version.GitCommit=${GIT_COMMIT} -X github.com/forgelab-dev/lfa-forgenet/internal/version.BuildDate=${BUILD_DATE}" \
+    -ldflags "-s -w -X github.com/forgelab-dev/lfa-forgenet/internal/version.Version=${VERSION} -X github.com/forgelab-dev/lfa-forgenet/internal/version.GitCommit=${GIT_COMMIT} -X github.com/forgelab-dev/lfa-forgenet/internal/version.BuildDate=${BUILD_DATE} ${EXTRA_LDFLAGS}" \
     -o /out/forgenet-server ./cmd/forgenet-server
 
 FROM docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
