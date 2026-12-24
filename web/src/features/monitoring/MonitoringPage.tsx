@@ -79,7 +79,11 @@ export function MonitoringPage() {
     <>
       <PageHeader
         title="Surveillance"
-        description="Processeur, mémoire, disque et réseau du serveur et de chaque conteneur, en direct, avec la dernière heure."
+        description={
+          economy
+            ? 'Processeur, mémoire, disque et réseau du serveur et de chaque conteneur, relevés une fois par minute, avec la dernière heure.'
+            : 'Processeur, mémoire, disque et réseau du serveur et de chaque conteneur, en direct, avec la dernière heure.'
+        }
         aside={
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             <LinkBadge status={status} pace="toutes les 5 s" lastAt={lastAt} />
