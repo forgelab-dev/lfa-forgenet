@@ -1,6 +1,6 @@
 # ADR-0008 : brancher les applications sur forgenet-edge sans les redémarrer
 
-- Statut : proposé
+- Statut : accepté (PR #45 relue et fusionnée le 2026-11-13)
 - Date : 2026-11-13
 - Contexte : ticket #10, deuxième PR (domaines d'une application déployée) ;
   suite de l'ADR-0007

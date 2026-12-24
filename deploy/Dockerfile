@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 #
-# Image du serveur ForgeNet : le binaire, le dashboard compilé (ADR-0009) et la
-# CLI docker avec Compose, que le serveur appelle pour les stacks (ADR-0003).
+# Image du serveur ForgeNet : le binaire, le dashboard compilé (ADR-0009), la
+# CLI docker avec Compose, que le serveur appelle pour les stacks (ADR-0003), et
+# restic, que lance le conteneur jetable des sauvegardes (ADR-0020).
 # Construite depuis la racine du dépôt :
 #   docker build -f deploy/Dockerfile -t forgenet-server .
 #
@@ -40,6 +41,11 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
     -ldflags "-s -w -X github.com/forgelab-dev/lfa-forgenet/internal/version.Version=${VERSION} -X github.com/forgelab-dev/lfa-forgenet/internal/version.GitCommit=${GIT_COMMIT} -X github.com/forgelab-dev/lfa-forgenet/internal/version.BuildDate=${BUILD_DATE}" \
     -o /out/forgenet-server ./cmd/forgenet-server
 
+# restic 0.20.0 (BSD-2-Clause), copié de l'image officielle : son empreinte
+# couvre toutes les architectures, et Docker prend le binaire de la cible.
+# internal/backup/integration_test.go essaie ce même binaire.
+FROM restic/restic:0.20.0@sha256:93999df80d4ac6cb148e82d2ef1fe6a81996f17ff535e772723538211b31555a AS restic
+
 FROM docker:29.9.3-cli@sha256:5a7af0dcb0e46c803efe9b45371dd21cb500e5b4453250394ac6f06d49b6e6f1
 
 # Un utilisateur sans droits : l'accès à Docker passe par le groupe du socket,
@@ -52,6 +58,7 @@ RUN addgroup -S -g 10001 forgenet \
 
 COPY --from=server /out/forgenet-server /usr/local/bin/forgenet-server
 COPY --from=web /src/web/dist /usr/share/forgenet/web
+COPY --from=restic /usr/bin/restic /usr/bin/restic
 
 # HOME et DOCKER_CONFIG pointent vers /tmp : le système de fichiers du
 # conteneur est en lecture seule (docker-compose.yml).
