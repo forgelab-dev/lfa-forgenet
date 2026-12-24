@@ -1,4 +1,4 @@
-import { create, toJson } from '@bufbuild/protobuf';
+import { create, fromJson, toJson } from '@bufbuild/protobuf';
 import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import { createRouterTransport } from '@connectrpc/connect';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -18,6 +18,7 @@ import {
   type QuerySystemMetricsRequest,
 } from '../../gen/forgenet/v1/metrics_pb';
 import { sessionInterceptors, type TransportFactory } from '../../lib/api/client';
+import { ECONOMY_KEY } from '../../lib/live/economy';
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
@@ -122,6 +123,7 @@ function fakeServer(role = UserRole.ADMIN) {
     system: [] as QuerySystemMetricsRequest[],
     container: [] as QueryContainerMetricsRequest[],
     lists: 0,
+    snapshots: 0,
   };
   const factory: TransportFactory = (session) =>
     createRouterTransport(
@@ -181,6 +183,14 @@ function fakeServer(role = UserRole.ADMIN) {
             calls.container.push(req);
             return { containerId: req.containerId, series: [] };
           },
+          getSystemMetrics() {
+            calls.snapshots++;
+            const { metrics } = fromJson(
+              StreamSystemMetricsResponseSchema,
+              systemMessage(Date.now()) as never
+            );
+            return { metrics };
+          },
         });
       },
       { transport: { interceptors: sessionInterceptors(session) } }
@@ -209,6 +219,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   sessionStorage.clear();
+  localStorage.clear();
 });
 
 describe('écran Surveillance', () => {
@@ -355,5 +366,67 @@ describe('écran Surveillance', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Afficher' }));
     expect(screen.getByText('forgenet-ancien-1')).toBeInTheDocument();
+  });
+});
+
+describe('mode économe (#181)', () => {
+  const open = (path: string) => FakeSocket.all.filter((s) => s.path === path);
+
+  it('ne tient aucun flux ouvert : une relève, et l’heure des chiffres', async () => {
+    localStorage.setItem(ECONOMY_KEY, '1');
+    const server = fakeServer();
+    renderPage(server);
+
+    const fleet = await socketOn('/ws/v1/metrics/containers');
+    fleet.emit(sweep(Date.now(), [{ id: WEB, cpu: 42.1, mem: 890 * MiB, limit: 1 * GiB }]));
+    expect(fleet.closed).toBe(true); // un seul passage, puis la liaison se ferme
+    expect(await screen.findByText('12 j 4 h')).toBeInTheDocument();
+    expect(open('/ws/v1/metrics/system')).toHaveLength(0);
+    expect(server.calls.snapshots).toBe(1);
+    expect(screen.getByText('1 actif · relevés une fois par minute')).toBeInTheDocument();
+    expect(await screen.findByText('Mode économe', { selector: 'p *, p' })).toBeInTheDocument();
+    expect(screen.getByText(/^chiffres de \d+ h \d{2}$/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Mode économe' })).toBeChecked();
+  });
+
+  it('« Actualiser » relit tout de suite, sans doubler une relève en cours', async () => {
+    localStorage.setItem(ECONOMY_KEY, '1');
+    const server = fakeServer();
+    renderPage(server);
+    (await socketOn('/ws/v1/metrics/containers')).emit(sweep(Date.now(), []));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Actualiser' })).toBeEnabled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }));
+    await waitFor(() => expect(open('/ws/v1/metrics/containers')).toHaveLength(2));
+    // La relève attend son passage : un second clic ne lance rien.
+    fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }));
+    expect(open('/ws/v1/metrics/containers')).toHaveLength(2);
+    expect(screen.getByText('actualisation…')).toBeInTheDocument();
+    openSocket('/ws/v1/metrics/containers').emit(sweep(Date.now(), []));
+    await waitFor(() => expect(screen.queryByText('actualisation…')).not.toBeInTheDocument());
+    expect(server.calls.snapshots).toBe(2);
+  });
+
+  it('une relève ratée garde les chiffres et le dit', async () => {
+    localStorage.setItem(ECONOMY_KEY, '1');
+    renderPage(fakeServer());
+    (await socketOn('/ws/v1/metrics/containers')).close(1006);
+    expect(await screen.findByText('Relève ratée')).toBeInTheDocument();
+  });
+
+  it('l’interrupteur coupe le direct, et le choix est gardé', async () => {
+    renderPage(fakeServer());
+    const live = await socketOn('/ws/v1/metrics/system');
+    const toggle = await screen.findByRole('switch', { name: 'Mode économe' });
+    expect(toggle).not.toBeChecked();
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(live.closed).toBe(true));
+    expect(localStorage.getItem(ECONOMY_KEY)).toBe('1');
+    expect(screen.getByRole('switch', { name: 'Mode économe' })).toBeChecked();
+
+    fireEvent.click(screen.getByRole('switch', { name: 'Mode économe' }));
+    expect(localStorage.getItem(ECONOMY_KEY)).toBeNull();
+    await waitFor(() => expect(openSocket('/ws/v1/metrics/system')).not.toBe(live));
   });
 });

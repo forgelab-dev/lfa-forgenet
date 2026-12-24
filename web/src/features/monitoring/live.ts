@@ -10,8 +10,10 @@ import {
   type ContainerMetrics,
   type SystemMetrics,
 } from '../../gen/forgenet/v1/metrics_pb';
-import { readSocket } from '../../lib/live/socket';
+import { useEconomy } from '../../lib/live/economy';
+import { readSocket, readSocketOnce } from '../../lib/live/socket';
 import { useLive, type LiveStatus } from '../../lib/live/useLive';
+import { usePolled } from '../../lib/live/usePolled';
 import { useApi } from '../auth/session';
 import { HISTORY_MS, byName, key, merge, rate, recent, type Point } from './series';
 
@@ -49,13 +51,25 @@ function hostPoints(m: SystemMetrics, t: number): Record<keyof HostCurves, Point
   };
 }
 
+/** Dernier instant présent dans des séries : la relève suivante part de là. */
+function lastTime(series: Map<MetricName, Point[]>): number | undefined {
+  let t: number | undefined;
+  for (const points of series.values()) {
+    const p = points.at(-1);
+    if (p && (t === undefined || p.t > t)) t = p.t;
+  }
+  return t;
+}
+
 /**
  * Suit l'hôte : l'heure gardée par le serveur, puis chaque mesure en direct
  * (toutes les 5 s). Après une coupure, l'historique comble le trou avant la
- * reprise du direct.
+ * reprise du direct. En mode économe, une relève par minute lit ce qui manque
+ * depuis la précédente, sans flux ouvert.
  */
 export function useHostMetrics() {
   const api = useApi();
+  const [economy] = useEconomy();
   const [latest, setLatest] = useState<SystemMetrics>();
   const [curves, setCurves] = useState<HostCurves>(emptyCurves);
   const last = useRef<number>(undefined);
@@ -96,8 +110,31 @@ export function useHostMetrics() {
     [api]
   );
 
-  const status = useLive(open);
-  return { latest, curves, status };
+  const poll = useCallback(
+    async (signal: AbortSignal) => {
+      const since = last.current ?? Date.now() - HISTORY_MS;
+      const [res, now] = await Promise.all([
+        api.metrics.querySystemMetrics(
+          { range: { startTime: timestampFromMs(since) }, keys: hostKeys.map(([, n]) => key(n)) },
+          { signal }
+        ),
+        api.metrics.getSystemMetrics({}, { signal }),
+      ]);
+      const series = byName(res.series);
+      last.current = lastTime(series) ?? last.current;
+      setCurves((c) => {
+        const next = { ...c };
+        for (const [field, name] of hostKeys) next[field] = merge(c[field], series.get(name) ?? []);
+        return next;
+      });
+      if (now.metrics) setLatest(now.metrics);
+    },
+    [api]
+  );
+
+  const live = useLive(open, !economy);
+  const polled = usePolled(poll, economy);
+  return { latest, curves, status: economy ? polled.status : live, refresh: polled.refresh };
 }
 
 /** Un conteneur dans le dernier passage du relevé, avec ses débits. */
@@ -127,15 +164,54 @@ interface Totals {
 /**
  * Suit tous les conteneurs sur une seule liaison (ADR-0010) : un message
  * par passage du relevé, toutes les 10 s. La tendance de chaque conteneur
- * part de son historique, chargé une fois puis prolongé en direct.
+ * part de son historique, chargé une fois puis prolongé en direct. En mode
+ * économe, la liaison s'ouvre une fois par minute pour un seul passage, et
+ * les historiques ne sont pas chargés : la tendance se construit relève après
+ * relève.
  */
 export function useContainersMetrics() {
   const api = useApi();
+  const [economy] = useEconomy();
   const [sweepAt, setSweepAt] = useState<number>();
   const [containers, setContainers] = useState<ContainerNow[]>([]);
   const totals = useRef(new Map<string, Totals>());
   const trends = useRef(new Map<string, Point[]>());
   const loaded = useRef(new Set<string>());
+
+  /** Un passage du relevé. Renvoie les conteneurs dont la tendance reste à charger. */
+  const applySweep = useCallback((data: unknown): string[] => {
+    const res = fromJson(StreamAllContainerMetricsResponseSchema, data as never, json);
+    const at = res.collectedAt ? timestampMs(res.collectedAt) : Date.now();
+    const seen = new Set<string>();
+    const fresh: string[] = [];
+    const list = res.containers.map((m) => {
+      seen.add(m.containerId);
+      const now = toContainerNow(m, at, totals.current.get(m.containerId));
+      totals.current.set(m.containerId, {
+        rx: { t: now.at, v: Number(m.network?.rxBytesTotal ?? 0n) },
+        tx: { t: now.at, v: Number(m.network?.txBytesTotal ?? 0n) },
+      });
+      const trend = recent(
+        merge(trends.current.get(m.containerId) ?? [], [{ t: now.at, v: now.cpu }]),
+        TREND_MS
+      );
+      trends.current.set(m.containerId, trend);
+      if (!loaded.current.has(m.containerId)) {
+        loaded.current.add(m.containerId);
+        fresh.push(m.containerId);
+      }
+      return { ...now, trend };
+    });
+    for (const id of [...totals.current.keys()]) {
+      if (!seen.has(id)) {
+        totals.current.delete(id);
+        trends.current.delete(id);
+      }
+    }
+    setSweepAt(at);
+    setContainers(list);
+    return fresh;
+  }, []);
 
   const open = useCallback(
     async (signal: AbortSignal, token: string, onLive: () => void) => {
@@ -178,46 +254,25 @@ export function useContainersMetrics() {
         '/ws/v1/metrics/containers',
         token,
         (data) => {
-          const res = fromJson(StreamAllContainerMetricsResponseSchema, data as never, json);
-          const at = res.collectedAt ? timestampMs(res.collectedAt) : Date.now();
-          const seen = new Set<string>();
-          const list = res.containers.map((m) => {
-            seen.add(m.containerId);
-            const now = toContainerNow(m, at, totals.current.get(m.containerId));
-            totals.current.set(m.containerId, {
-              rx: { t: now.at, v: Number(m.network?.rxBytesTotal ?? 0n) },
-              tx: { t: now.at, v: Number(m.network?.txBytesTotal ?? 0n) },
-            });
-            const trend = recent(
-              merge(trends.current.get(m.containerId) ?? [], [{ t: now.at, v: now.cpu }]),
-              TREND_MS
-            );
-            trends.current.set(m.containerId, trend);
-            if (!loaded.current.has(m.containerId)) {
-              loaded.current.add(m.containerId);
-              queue.push(m.containerId);
-            }
-            return { ...now, trend };
-          });
-          for (const id of [...totals.current.keys()]) {
-            if (!seen.has(id)) {
-              totals.current.delete(id);
-              trends.current.delete(id);
-            }
-          }
-          setSweepAt(at);
-          setContainers(list);
+          queue.push(...applySweep(data));
           onLive();
           pump();
         },
         signal
       );
     },
-    [api]
+    [api, applySweep]
   );
 
-  const status = useLive(open);
-  return { sweepAt, containers, status };
+  const poll = useCallback(
+    (signal: AbortSignal, token: string) =>
+      readSocketOnce('/ws/v1/metrics/containers', token, (data) => void applySweep(data), signal),
+    [applySweep]
+  );
+
+  const live = useLive(open, !economy);
+  const polled = usePolled(poll, economy);
+  return { sweepAt, containers, status: economy ? polled.status : live, refresh: polled.refresh };
 }
 
 function toContainerNow(
@@ -257,7 +312,7 @@ const detailKeys: [keyof ContainerCurves, MetricName][] = [
 /**
  * Détail d'un conteneur, tant que sa ligne est ouverte : l'heure gardée,
  * puis une mesure toutes les 2 s. Un conteneur arrêté termine le suivi
- * (état `gone`).
+ * (état `gone`). En mode économe, une relève par minute, comme le reste.
  */
 export function useContainerDetail(containerId: string): {
   latest?: ContainerMetrics;
@@ -265,6 +320,7 @@ export function useContainerDetail(containerId: string): {
   status: LiveStatus;
 } {
   const api = useApi();
+  const [economy] = useEconomy();
   const [latest, setLatest] = useState<ContainerMetrics>();
   const [curves, setCurves] = useState<ContainerCurves>({ cpu: [], mem: [], read: [], write: [] });
   const last = useRef<number>(undefined);
@@ -310,6 +366,34 @@ export function useContainerDetail(containerId: string): {
     [api, containerId]
   );
 
-  const status = useLive(open);
-  return { latest, curves, status };
+  const poll = useCallback(
+    async (signal: AbortSignal) => {
+      const since = last.current ?? Date.now() - HISTORY_MS;
+      const [res, now] = await Promise.all([
+        api.metrics.queryContainerMetrics(
+          {
+            containerId,
+            range: { startTime: timestampFromMs(since) },
+            keys: detailKeys.map(([, n]) => key(n)),
+          },
+          { signal }
+        ),
+        api.metrics.getContainerMetrics({ containerId }, { signal }),
+      ]);
+      const series = byName(res.series);
+      last.current = lastTime(series) ?? last.current;
+      setCurves((c) => {
+        const next = { ...c };
+        for (const [field, name] of detailKeys)
+          next[field] = merge(c[field], series.get(name) ?? []);
+        return next;
+      });
+      if (now.metrics) setLatest(now.metrics);
+    },
+    [api, containerId]
+  );
+
+  const live = useLive(open, !economy);
+  const polled = usePolled(poll, economy);
+  return { latest, curves, status: economy ? polled.status : live };
 }

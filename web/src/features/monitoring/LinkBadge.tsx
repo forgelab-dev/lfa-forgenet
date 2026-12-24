@@ -15,6 +15,7 @@ const styles = {
   warn: 'border-warn-400/50 text-warn-400',
   idle: 'border-iron-700 text-iron-300',
   danger: 'border-danger-400/50 bg-danger-950 text-danger-400',
+  eco: 'border-gold-400/40 text-gold-300',
 };
 
 const dots = {
@@ -22,6 +23,7 @@ const dots = {
   warn: 'bg-warn-400',
   idle: 'bg-iron-500',
   danger: 'bg-danger-400',
+  eco: 'bg-gold-400',
 };
 
 /** État de la liaison en direct : une seule pastille, toujours au même endroit. */
@@ -53,10 +55,24 @@ export function LinkBadge({ status, pace, lastAt }: Props) {
       tone = 'danger';
       label = 'Flux fermé';
       break;
+    case 'economy':
+      // L'heure se lit toujours : c'est tout l'objet du mode économe.
+      tone = status.error ? 'warn' : 'eco';
+      label = status.error ? 'Relève ratée' : 'Mode économe';
+      detail = status.loading
+        ? 'actualisation…'
+        : status.at !== undefined
+          ? `chiffres de ${formatClock(status.at)}`
+          : 'première relève…';
+      break;
   }
   // L'heure des dernières mesures n'a de sens qu'après une coupure : à la
   // première connexion, rien n'est encore périmé.
-  const stale = lastAt !== undefined && status.state !== 'live' && status.state !== 'connecting';
+  const stale =
+    lastAt !== undefined &&
+    status.state !== 'live' &&
+    status.state !== 'connecting' &&
+    status.state !== 'economy';
 
   return (
     <p

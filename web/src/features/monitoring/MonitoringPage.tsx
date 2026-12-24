@@ -1,12 +1,14 @@
 import { timestampMs } from '@bufbuild/protobuf/wkt';
-import { Boxes } from 'lucide-react';
+import { Boxes, LoaderCircle, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'wouter';
 
+import { Button } from '../../components/ui/Button';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { UserRole } from '../../gen/forgenet/v1/auth_pb';
 import { ContainerState, type Container } from '../../gen/forgenet/v1/container_pb';
-import type { LiveStatus } from '../../lib/live/useLive';
+import { useEconomy } from '../../lib/live/economy';
+import { isFresh, type LiveStatus } from '../../lib/live/useLive';
 import { useNow } from '../../lib/live/useNow';
 import { useApi, useCurrentUser } from '../auth/session';
 import { listAllContainers } from '../containers/api';
@@ -20,12 +22,32 @@ import { RANGES } from './series';
 /** Le moins bon des deux états de liaison : c'est lui que la pastille montre. */
 const severity: Record<LiveStatus['state'], number> = {
   live: 0,
+  economy: 0,
   paused: 1,
   connecting: 2,
   reconnecting: 3,
   gone: 4,
   error: 5,
 };
+
+/**
+ * L'état montré par la pastille. En mode économe, les deux relèves n'en font
+ * qu'une : l'heure est celle des chiffres les plus anciens, et une relève
+ * ratée ou en cours se voit.
+ */
+function combined(host: LiveStatus, fleet: LiveStatus): LiveStatus {
+  if (host.state === 'economy' && fleet.state === 'economy') {
+    const at =
+      host.at === undefined || fleet.at === undefined ? undefined : Math.min(host.at, fleet.at);
+    return {
+      state: 'economy',
+      at,
+      loading: host.loading || fleet.loading,
+      error: host.error ?? fleet.error,
+    };
+  }
+  return severity[fleet.state] > severity[host.state] ? fleet : host;
+}
 
 export function MonitoringPage() {
   const user = useCurrentUser();
@@ -34,11 +56,16 @@ export function MonitoringPage() {
   const known = useKnownContainers(fleet.containers.map((c) => c.id));
   const [rangeMs, setRangeMs] = useState<number>(RANGES[0].ms);
   const now = useNow();
+  const [economy, setEconomy] = useEconomy();
 
-  const status =
-    severity[fleet.status.state] > severity[host.status.state] ? fleet.status : host.status;
-  const hostStale = host.status.state !== 'live' && host.latest !== undefined;
-  const fleetStale = fleet.status.state !== 'live' && fleet.sweepAt !== undefined;
+  const status = combined(host.status, fleet.status);
+  const hostStale = !isFresh(host.status) && host.latest !== undefined;
+  const fleetStale = !isFresh(fleet.status) && fleet.sweepAt !== undefined;
+  const refreshing = status.state === 'economy' && status.loading;
+  const refresh = () => {
+    host.refresh();
+    fleet.refresh();
+  };
   const lastAt = host.latest?.collectedAt ? timestampMs(host.latest.collectedAt) : undefined;
   const stopped = useMemo(
     () => [...known.values()].filter((c) => c.state !== ContainerState.RUNNING),
@@ -51,8 +78,24 @@ export function MonitoringPage() {
       <PageHeader
         title="Surveillance"
         description="Processeur, mémoire, disque et réseau du serveur et de chaque conteneur, en direct, avec la dernière heure."
-        aside={<LinkBadge status={status} pace="toutes les 5 s" lastAt={lastAt} />}
+        aside={
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
+            <LinkBadge status={status} pace="toutes les 5 s" lastAt={lastAt} />
+            {economy && (
+              <Button variant="quiet" onClick={refresh} disabled={refreshing}>
+                {refreshing ? (
+                  <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+                ) : (
+                  <RefreshCw aria-hidden="true" className="size-4" />
+                )}
+                Actualiser
+              </Button>
+            )}
+            <EconomySwitch on={economy} onChange={setEconomy} />
+          </div>
+        }
       />
+
 
       {host.status.state === 'error' && (
         <p
@@ -128,8 +171,8 @@ export function MonitoringPage() {
           </h2>
           {fleet.sweepAt !== undefined && (
             <p className="font-mono text-xs text-iron-300">
-              {fleet.containers.length} {fleet.containers.length > 1 ? 'actifs' : 'actif'} · mesurés
-              toutes les 10 s
+              {fleet.containers.length} {fleet.containers.length > 1 ? 'actifs' : 'actif'} ·{' '}
+              {economy ? 'relevés une fois par minute' : 'mesurés toutes les 10 s'}
             </p>
           )}
         </div>
@@ -208,6 +251,37 @@ export function MonitoringPage() {
         redémarrage.
       </p>
     </>
+  );
+}
+
+/**
+ * L'interrupteur du mode économe : un vrai interrupteur (role="switch",
+ * annoncé avec son état), dont la position se lit aussi sans la couleur.
+ */
+function EconomySwitch({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      onClick={() => onChange(!on)}
+      title="Plus de direct : les mesures sont relues une fois par minute, ou sur demande."
+      className="group inline-flex min-h-11 items-center gap-2.5 rounded-md px-2 text-sm text-iron-100 hover:text-gold-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-400"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-6 w-10 shrink-0 items-center rounded-full border transition-colors duration-150 ${
+          on ? 'border-gold-400/60 bg-gold-950' : 'border-iron-700 bg-iron-900'
+        }`}
+      >
+        <span
+          className={`absolute left-0.5 size-4.5 rounded-full transition-transform duration-150 ease-out-quart motion-reduce:transition-none ${
+            on ? 'translate-x-4 bg-gold-400' : 'translate-x-0 bg-iron-500'
+          }`}
+        />
+      </span>
+      Mode économe
+    </button>
   );
 }
 
