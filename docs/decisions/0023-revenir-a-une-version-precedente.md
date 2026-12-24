@@ -82,6 +82,15 @@ Ne sont **pas** remis :
   avant le démarrage des services (fichier invalide, image introuvable) : rien
   n'a été remplacé.
 - `TriggeredBy` vaut `system:auto-rollback` pour le déploiement de retour.
+- **Le retour automatique ne remet pas les données en arrière**, et personne ne
+  le voit venir : le dashboard prévient avant un retour manuel, pas avant
+  celui-ci. Si la nouvelle version a migré sa base avant que sa sonde échoue,
+  revenir seul à l'ancienne peut casser davantage (une ancienne version sur un
+  schéma plus récent). Une application se déclare donc **« sans retour
+  automatique »** dans ses réglages ; c'est conseillé pour toute application qui
+  migre sa base au démarrage. Dans ce cas, l'échec de la sonde laisse le
+  déploiement en échec et prévient l'administrateur, qui choisit : retour
+  manuel, avec l'avertissement, ou correction.
 
 ### Les versions gardées
 
@@ -123,6 +132,8 @@ Ne sont **pas** remis :
   version d'avant, sur une vraie stack.
 - Une étiquette déplacée entre deux déploiements : le retour arrière remet bien
   l'ancienne image.
+- Une application réglée « sans retour automatique », dont la sonde échoue :
+  elle reste en échec, l'administrateur est prévenu, rien n'est redéployé.
 - Une image supprimée du serveur et absente du registre : refus avant de
   commencer.
 - La place prise par cinq versions d'une application courante sur un VPS de
