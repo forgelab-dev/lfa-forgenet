@@ -172,6 +172,7 @@ Pour modifier une API :
 1. Éditez le `.proto` correspondant dans `api/proto/forgenet/v1/`
 2. Lancez `task gen` — les trois clients sont régénérés
 3. Adaptez les appelants, committez le code généré avec le changement de contrat
+4. Classez chaque nouvelle méthode dans le tableau des accès ([`internal/auth/access.go`](internal/auth/access.go)) et dans [`docs/securite/droits.md`](docs/securite/droits.md) : publique, membre ou administrateur. Sans classement, elle est réservée aux administrateurs et les tests échouent
 
 Écrire un appel `fetch()` à la main peut sembler plus rapide sur le moment. À trois langages, c'est ainsi que les clients se désynchronisent silencieusement du serveur — et le bug ne se manifeste qu'en production.
 
