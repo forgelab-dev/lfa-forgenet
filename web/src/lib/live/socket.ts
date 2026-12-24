@@ -87,3 +87,35 @@ export function readSocket(
     };
   });
 }
+
+/**
+ * Lit un seul message du flux, puis le ferme (mode économe, #181) : un passage
+ * du relevé pour le prix d'une connexion, au lieu d'un flux tenu ouvert. Se
+ * rejette si le flux se ferme avant le premier message.
+ */
+export async function readSocketOnce(
+  path: string,
+  token: string,
+  onMessage: (data: unknown) => void,
+  signal: AbortSignal
+): Promise<void> {
+  const inner = new AbortController();
+  const stop = () => inner.abort();
+  signal.addEventListener('abort', stop, { once: true });
+  let received = false;
+  try {
+    await readSocket(
+      path,
+      token,
+      (data) => {
+        if (received) return;
+        received = true;
+        onMessage(data);
+        inner.abort();
+      },
+      inner.signal
+    );
+  } finally {
+    signal.removeEventListener('abort', stop);
+  }
+}
