@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.17.1](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.17.0...v0.17.1) (2026-12-24)
+
+
+### Corrections
+
+* **auth:** ouvrir les flux de mesures gRPC aux membres ([5402811](https://github.com/forgelab-dev/lfa-forgenet/commit/5402811ee6b1350e5a6aa5e3e1ad9d43eb8ac1d0)), closes [#208](https://github.com/forgelab-dev/lfa-forgenet/issues/208)
+
+
+### Refactorisation
+
+* **auth:** un tableau unique des niveaux d'accès ([07bcb21](https://github.com/forgelab-dev/lfa-forgenet/commit/07bcb21fcd5fd9b7928056c34e38781cbfe8a4c0)), closes [#208](https://github.com/forgelab-dev/lfa-forgenet/issues/208)
+
 ## [0.17.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.16.0...v0.17.0) (2026-12-17)
 
 

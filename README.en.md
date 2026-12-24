@@ -15,7 +15,7 @@ Deploy, publish over HTTPS, monitor and update your services from a dashboard, o
 [![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![React](https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=white)](https://react.dev)
 [![Flutter](https://img.shields.io/badge/Flutter-Mobile-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
-[![Status](https://img.shields.io/static/v1?label=status&message=alpha%20v0.17.0&color=orange)](#-project-status) <!-- x-release-please-version -->
+[![Status](https://img.shields.io/static/v1?label=status&message=alpha%20v0.17.1&color=orange)](#-project-status) <!-- x-release-please-version -->
 
 **English** · [Français](README.md)
 
@@ -27,7 +27,7 @@ Deploy, publish over HTTPS, monitor and update your services from a dashboard, o
 
 ## 🚧 Project status
 
-> **Alpha — v0.17.0.** <!-- x-release-please-version --> ForgeNet installs, is usable and updates itself from its dashboard, but the API, the configuration and the data may still change between releases without a guaranteed migration. Try it on a test server, not in production yet.
+> **Alpha — v0.17.1.** <!-- x-release-please-version --> ForgeNet installs, is usable and updates itself from its dashboard, but the API, the configuration and the data may still change between releases without a guaranteed migration. Try it on a test server, not in production yet.
 >
 > ⭐ Star the repo to follow along, or follow the [1.0 roadmap](https://github.com/forgelab-dev/lfa-forgenet/milestones) and its [release criteria](https://github.com/forgelab-dev/lfa-forgenet/issues/215). Changes between releases are listed in the [CHANGELOG](CHANGELOG.md).
 
@@ -89,7 +89,7 @@ On a Debian or Ubuntu server, as root:
 
 <!-- x-release-please-start-version -->
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/forgelab-dev/lfa-forgenet/v0.17.0/deploy/install.sh
+curl -fsSLO https://raw.githubusercontent.com/forgelab-dev/lfa-forgenet/v0.17.1/deploy/install.sh
 less install.sh   # read a script before running it as root
 sudo bash install.sh --domain forgenet.example.org --email you@example.org
 ```
