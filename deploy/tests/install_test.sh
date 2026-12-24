@@ -305,6 +305,14 @@ check "reprise : mêmes clés" "$(cat "$WORK/stdin")" "$(printf '%s\n%s' "$OLD_K
 check "reprise : pas de nouvelle sauvegarde" "$(called sauvegarde)" "0"
 check "reprise : ancienne clé retirée" "$(value FORGENET_SECRET_KEY):$(grep -c FORGENET_SECRET_KEY_PREVIOUS "$WORK/install/.env")" "$NEW_KEY:0"
 
+# Arrêt entre les deux écritures de .env : l'ancienne clé est gardée, mais la
+# nouvelle n'a pas été écrite. Rien n'a été rechiffré : la reprise tire la
+# nouvelle clé au lieu de s'arrêter sur « clés identiques ».
+printf 'FORGENET_SECRET_KEY_PREVIOUS=%s\nFORGENET_SECRET_KEY=%s\n' "$OLD_KEY" "$OLD_KEY" >"$WORK/install/.env"
+rotation
+check "arrêt entre les deux écritures : nouvelle clé tirée" "$(cat "$WORK/stdin")" "$(printf '%s\n%s' "$OLD_KEY" "$NEW_KEY")"
+check "arrêt entre les deux écritures : rotation finie" "$(value FORGENET_SECRET_KEY):$(grep -c FORGENET_SECRET_KEY_PREVIOUS "$WORK/install/.env")" "$NEW_KEY:0"
+
 printf 'FORGENET_VERSION=0.18.0\n' >"$WORK/install/.env"
 rotation
 check "sans clé : refus" "$(seen 'aucune clé des secrets'):$([ -e "$WORK/appels" ] && echo appels || echo rien)" "1:rien"
