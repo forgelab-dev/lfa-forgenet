@@ -475,6 +475,37 @@ type Telemetry struct {
 	LastSentAt *time.Time
 }
 
+// Usages des secrets chiffrés en base (sealed.Box) : chacun est lié à son
+// chiffré, qui ne s'ouvre pas sous un autre usage.
+const (
+	SealedMailPassword        = "mail_settings.password"
+	SealedDeploymentVariables = "deployment.variables"
+)
+
+// SealedColumn est une colonne qui garde des secrets chiffrés, repérés par la
+// colonne id de leur table.
+type SealedColumn struct {
+	Table   string
+	Column  string
+	Purpose string
+}
+
+// SealedColumns liste toutes les colonnes chiffrées : la rotation de la clé
+// les rechiffre toutes (#209). Un test vérifie que le schéma n'en a pas
+// d'autre.
+var SealedColumns = []SealedColumn{
+	{Table: "mail_settings", Column: "password_sealed", Purpose: SealedMailPassword},
+	{Table: "deployments", Column: "variables_sealed", Purpose: SealedDeploymentVariables},
+}
+
+// SecretStore rechiffre les secrets gardés en base.
+type SecretStore interface {
+	// ResealSecrets passe chaque secret de SealedColumns à reseal et écrit ce
+	// qu'il rend, en une seule transaction : si reseal échoue une fois, rien
+	// ne change. Renvoie le nombre de secrets rechiffrés.
+	ResealSecrets(ctx context.Context, reseal func(purpose string, sealed []byte) ([]byte, error)) (int, error)
+}
+
 // TelemetryStore garde l'activation de la télémétrie.
 type TelemetryStore interface {
 	// GetTelemetry renvoie ErrNotFound tant que la télémétrie est désactivée.
@@ -501,6 +532,7 @@ type Store interface {
 	ActionTokens() ActionTokenStore
 	MailSettings() MailSettingsStore
 	Telemetry() TelemetryStore
+	Secrets() SecretStore
 	Ping(ctx context.Context) error
 	Close() error
 }
