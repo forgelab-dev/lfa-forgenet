@@ -96,8 +96,7 @@ fait confiance à une image qu'on déploie.
   mémoire ni de processeur avec BuildKit, et un build gourmand peut affamer les
   applications en place sur un petit serveur.
 - **Kaniko** : construit sans démon, mais lui aussi dans un conteneur à qui il
-  faut des droits étendus, sans le cache partagé de BuildKit, et le projet a
-  ralenti.
+  faut des droits étendus, et sans le cache partagé de BuildKit.
 - **Construire hors du serveur** (CI de l'utilisateur, registre) : c'est déjà
   possible aujourd'hui avec une image publiée ; #205 répond au besoin de ceux
   qui n'ont ni l'un ni l'autre.
