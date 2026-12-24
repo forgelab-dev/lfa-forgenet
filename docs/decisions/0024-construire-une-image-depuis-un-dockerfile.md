@@ -52,8 +52,16 @@ Sur Docker 29.10.2 et buildx 0.39.1 :
   avec un message qui dit laquelle, et la version en place continue de tourner :
   rien n'est remplacé avant la fin du build (ADR-0004).
 - **Le build ne voit que son contexte** : ni le socket Docker, ni l'environnement
-  du serveur, ni ses volumes. Le réseau reste ouvert, pour télécharger les
-  dépendances.
+  du serveur, ni ses volumes. Le réseau reste ouvert vers Internet, pour
+  télécharger les dépendances.
+- **Mais pas vers le serveur ni son voisinage** : un `RUN` pourrait sinon joindre
+  l'adresse de métadonnées de l'hébergeur (`169.254.169.254`, qui donne parfois
+  des identifiants), le réseau local du serveur et les applications déployées.
+  Le builder tourne sur son propre réseau Docker, `forgenet-build`, et des règles
+  de la chaîne `DOCKER-USER` refusent depuis ce réseau les adresses locales
+  (`169.254.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, et leurs
+  équivalents IPv6). Le coût est faible : quelques règles posées avec le
+  builder, retirées avec lui.
 - **Les secrets de build** (jeton d'un registre privé, d'un dépôt de paquets)
   sont chiffrés en base comme les autres (ADR-0015) et passés par
   `--secret` de BuildKit, jamais par `--build-arg`, qui reste lisible dans
@@ -120,3 +128,6 @@ fait confiance à une image qu'on déploie.
 - Un build qui dépasse chaque limite (mémoire, durée, place) pendant qu'une
   application tourne : elle répond tout du long.
 - Le builder sans privilège du point ouvert.
+- Depuis un `RUN` : `169.254.169.254`, l'adresse du serveur sur son réseau local
+  et une application déployée sont injoignables, un registre de paquets public
+  répond.
