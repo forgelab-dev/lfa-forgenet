@@ -148,7 +148,7 @@ export function MonitoringPage() {
                 <b className="font-medium text-iron-100">
                   {host.latest.activeContainersCount}
                 </b>{' '}
-                conteneurs actifs
+                {host.latest.activeContainersCount > 1 ? 'conteneurs actifs' : 'conteneur actif'}
                 {' · '}
                 <b className="font-medium text-iron-100">{host.latest.cpu?.onlineCpus ?? 0}</b>{' '}
                 cœurs
