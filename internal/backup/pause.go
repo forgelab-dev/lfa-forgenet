@@ -182,12 +182,13 @@ func (f *Freezer) Freeze(ctx context.Context, projectID string) (*Freeze, error)
 
 	// L'échéance part de la note : le temps passé à l'écrire est déduit.
 	fz.timer = time.AfterFunc(max(limit-time.Since(start), 0), fz.expire)
-	for i, id := range order {
+	for _, id := range order {
 		if err := f.containers.Pause(ctx, id); err != nil {
-			// Ceux déjà figés repartent, et la note est effacée.
+			// Tous repartent, pas seulement ceux déjà figés : une requête
+			// expirée a pu laisser le démon figer ce conteneur. Unpause ne fait
+			// rien sur un conteneur libre. La note est ensuite effacée.
 			fz.state = resumed
 			fz.timer.Stop()
-			fz.containers = order[:i]
 			fz.err = fz.release(ctx)
 			close(fz.released)
 			return nil, errors.Join(fmt.Errorf("pause de %s : %w", projectID, err), fz.err)

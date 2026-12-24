@@ -26,6 +26,9 @@ type fakeContainers struct {
 	actions []string
 	// pauseErr fait échouer la pause de ce conteneur.
 	pauseErr map[string]error
+	// pauseLate fige ce conteneur mais renvoie quand même une erreur, comme
+	// une requête expirée alors que le démon a fait le travail.
+	pauseLate map[string]error
 	// unpauseErrs fait échouer autant de reprises.
 	unpauseErrs int
 	// onPause est appelé avant chaque pause.
@@ -48,6 +51,10 @@ func (f *fakeContainers) Pause(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if err := f.pauseErr[id]; err != nil {
+		return err
+	}
+	if err := f.pauseLate[id]; err != nil {
+		f.paused[id] = true
 		return err
 	}
 	f.actions = append(f.actions, "pause "+id)
@@ -463,6 +470,18 @@ func TestRecover_NeTouchePasUneNouvellePause(t *testing.T) {
 	close(proceed)
 	require.NoError(t, <-recovered)
 	require.ErrorIs(t, err, backup.ErrAlreadyFrozen, "une libération en cours bloque la nouvelle pause")
+}
+
+// Un conteneur figé par le démon alors que sa requête a expiré repart aussi.
+func TestFreeze_EchecTardifLibereTout(t *testing.T) {
+	ctx := context.Background()
+	c, s := boutique(), newBackupStore(t)
+	c.pauseLate = map[string]error{"c-cache": context.DeadlineExceeded}
+	_, err := newFreezer(c, s).Freeze(ctx, "boutique")
+	require.Error(t, err)
+	_, n := c.state()
+	assert.Zero(t, n, "même le conteneur figé en retard repart")
+	assert.Empty(t, pauses(t, s))
 }
 
 // Une reprise ratée pendant que ForgeNet tourne est relancée en arrière-plan :
