@@ -1,7 +1,7 @@
 import { create, fromJson, toJson } from '@bufbuild/protobuf';
 import { timestampFromMs, timestampMs } from '@bufbuild/protobuf/wkt';
 import { createRouterTransport } from '@connectrpc/connect';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLocation } from 'wouter/memory-location';
 
@@ -398,9 +398,12 @@ describe('mode économe (#181)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }));
     await waitFor(() => expect(open('/ws/v1/metrics/containers')).toHaveLength(2));
-    // La relève attend son passage : un second clic ne lance rien.
+    // La relève attend son passage : un second clic ne lance rien, ni tout
+    // de suite, ni au rendu qui suit.
     fireEvent.click(screen.getByRole('button', { name: 'Actualiser' }));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
     expect(open('/ws/v1/metrics/containers')).toHaveLength(2);
+    expect(open('/ws/v1/metrics/containers').filter((s) => !s.closed)).toHaveLength(1);
     expect(screen.getByText('actualisation…')).toBeInTheDocument();
     openSocket('/ws/v1/metrics/containers').emit(sweep(Date.now(), []));
     await waitFor(() => expect(screen.queryByText('actualisation…')).not.toBeInTheDocument());
