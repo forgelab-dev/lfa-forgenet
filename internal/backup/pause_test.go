@@ -240,7 +240,9 @@ func TestFreeze_RepriseReessayee(t *testing.T) {
 	c, s := boutique(), newBackupStore(t)
 	fz, err := newFreezer(c, s).Freeze(ctx, "boutique")
 	require.NoError(t, err)
+	c.mu.Lock()
 	c.unpauseErrs = 2 // deux essais ratés, le troisième passe
+	c.mu.Unlock()
 	require.NoError(t, fz.Resume(ctx))
 	_, n := c.state()
 	assert.Zero(t, n)
@@ -252,11 +254,15 @@ func TestFreeze_RepriseImpossibleGardeLaNote(t *testing.T) {
 	c, s := boutique(), newBackupStore(t)
 	fz, err := newFreezer(c, s).Freeze(ctx, "boutique")
 	require.NoError(t, err)
+	c.mu.Lock()
 	c.unpauseErrs = 1000
+	c.mu.Unlock()
 	require.Error(t, fz.Resume(ctx))
 	require.Len(t, pauses(t, s), 1, "la note reste pour le prochain démarrage")
 
+	c.mu.Lock()
 	c.unpauseErrs = 0
+	c.mu.Unlock()
 	require.NoError(t, newFreezer(c, s).Recover(ctx))
 	_, n := c.state()
 	assert.Zero(t, n)
@@ -457,4 +463,25 @@ func TestRecover_NeTouchePasUneNouvellePause(t *testing.T) {
 	close(proceed)
 	require.NoError(t, <-recovered)
 	require.ErrorIs(t, err, backup.ErrAlreadyFrozen, "une libération en cours bloque la nouvelle pause")
+}
+
+// Une reprise ratée pendant que ForgeNet tourne est relancée en arrière-plan :
+// l'application n'attend pas le prochain démarrage pour repartir.
+func TestFreeze_RepriseRateeRelanceeEnArrierePlan(t *testing.T) {
+	ctx := context.Background()
+	c, s := boutique(), newBackupStore(t)
+	f := newFreezer(c, s)
+	fz, err := f.Freeze(ctx, "boutique")
+	require.NoError(t, err)
+	c.mu.Lock()
+	c.unpauseErrs = 12 // trois essais de quatre conteneurs : la reprise échoue
+	c.mu.Unlock()
+	require.Error(t, fz.Resume(ctx))
+
+	require.Eventually(t, func() bool { _, n := c.state(); return n == 0 }, 5*time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool { return len(pauses(t, s)) == 0 }, 5*time.Second, 10*time.Millisecond)
+	fz, err = f.Freeze(ctx, "boutique")
+	require.NoError(t, err, "la sauvegarde suivante peut figer l'application")
+	require.NoError(t, fz.Resume(ctx))
+	require.NoError(t, f.Shutdown(ctx))
 }

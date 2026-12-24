@@ -66,6 +66,10 @@ type Freezer struct {
 	active map[string]*Freeze
 	// recovering : applications que Recover est en train de libérer.
 	recovering map[string]bool
+	// retrying : une libération est relancée en arrière-plan après une
+	// reprise ratée ; background attend sa fin à l'arrêt.
+	retrying   bool
+	background sync.WaitGroup
 
 	started  chan struct{}
 	done     chan struct{}
@@ -325,6 +329,13 @@ func (f *Freezer) unpauseAll(ctx context.Context, ids []string) error {
 func (f *Freezer) Start() error {
 	close(f.started)
 	defer close(f.done)
+	f.recoverUntilDone(false)
+	return nil
+}
+
+// recoverUntilDone appelle Recover jusqu'à ce qu'il ne reste plus rien à
+// libérer, ou jusqu'à l'arrêt. waitFirst attend un délai avant le premier essai.
+func (f *Freezer) recoverUntilDone(waitFirst bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -334,18 +345,43 @@ func (f *Freezer) Start() error {
 		case <-ctx.Done():
 		}
 	}()
-	for {
+	for first := true; ; first = false {
+		if !first || waitFirst {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(f.retry):
+			}
+		}
 		err := f.Recover(ctx)
 		if err == nil || ctx.Err() != nil {
-			return nil
+			return
 		}
 		f.logger.Warn().Err(err).Dur("nouvel_essai", f.retry).Msg("libération des applications restées figées incomplète")
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(f.retry):
-		}
 	}
+}
+
+// retryRecovery relance la libération en arrière-plan après une reprise
+// ratée, pour que l'application n'attende pas le prochain démarrage de
+// ForgeNet. Une seule relance tourne à la fois.
+func (f *Freezer) retryRecovery() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	select {
+	case <-f.stop:
+		return // l'arrêt laisse la note au prochain démarrage
+	default:
+	}
+	if f.retrying {
+		return
+	}
+	f.retrying = true
+	f.background.Go(func() {
+		f.recoverUntilDone(true)
+		f.mu.Lock()
+		f.retrying = false
+		f.mu.Unlock()
+	})
 }
 
 // Shutdown libère toutes les applications figées par ce ForgeNet : un arrêt
@@ -381,6 +417,7 @@ func (f *Freezer) Shutdown(ctx context.Context) error {
 	resumed := make(chan struct{})
 	go func() {
 		wg.Wait()
+		f.background.Wait()
 		close(resumed)
 	}()
 	select {
@@ -478,11 +515,16 @@ func (fz *Freeze) expire() {
 func (fz *Freeze) release(ctx context.Context) error {
 	f := fz.freezer
 	// L'application ne quitte la liste des pauses actives qu'une fois sa note
-	// effacée : Recover ne peut pas la voir entre les deux.
+	// effacée : Recover ne peut pas la voir entre les deux. Si la reprise a
+	// échoué, la libération est relancée en arrière-plan.
+	var failed bool
 	defer func() {
 		f.mu.Lock()
 		delete(f.active, fz.projectID)
 		f.mu.Unlock()
+		if failed {
+			f.retryRecovery()
+		}
 	}()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
@@ -499,10 +541,14 @@ func (fz *Freeze) release(ctx context.Context) error {
 		}
 	}
 	if err != nil {
-		f.logger.Error().Err(err).Str("project_id", fz.projectID).Msg("reprise de l'application impossible : nouvel essai au prochain démarrage")
+		failed = true
+		f.logger.Error().Err(err).Str("project_id", fz.projectID).Dur("nouvel_essai", f.retry).Msg("reprise de l'application impossible : nouvel essai en arrière-plan")
 		return fmt.Errorf("reprise de %s : %w", fz.projectID, err)
 	}
 	if err := f.settings.DeleteAppPause(ctx, fz.projectID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		// Les conteneurs sont libres, mais la note restée bloquerait les
+		// pauses suivantes : la relance l'effacera.
+		failed = true
 		return err
 	}
 	return nil
