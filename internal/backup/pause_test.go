@@ -30,6 +30,8 @@ type fakeContainers struct {
 	unpauseErrs int
 	// onPause est appelé avant chaque pause.
 	onPause func(id string)
+	// onUnpause est appelé avant chaque reprise.
+	onUnpause func(id string)
 }
 
 func (f *fakeContainers) StackContainers(_ context.Context, project string) ([]orchestrator.StackContainer, error) {
@@ -54,6 +56,12 @@ func (f *fakeContainers) Pause(_ context.Context, id string) error {
 }
 
 func (f *fakeContainers) Unpause(_ context.Context, id string) error {
+	f.mu.Lock()
+	hook := f.onUnpause
+	f.mu.Unlock()
+	if hook != nil {
+		hook(id)
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.unpauseErrs > 0 {
@@ -306,4 +314,147 @@ func TestShutdown_LibereLesApplicationsFigees(t *testing.T) {
 
 func TestShutdown_SansStart(t *testing.T) {
 	require.NoError(t, newFreezer(boutique(), newBackupStore(t)).Shutdown(context.Background()))
+}
+
+// slowStore retient l'écriture de la note, ou renvoie une liste de notes
+// périmée, pour placer un arrêt ou une libération au pire moment.
+type slowStore struct {
+	store.BackupStore
+	createEntered chan struct{}
+	createProceed chan struct{}
+	staleList     []*store.AppPause
+}
+
+func (s *slowStore) CreateAppPause(ctx context.Context, p *store.AppPause) error {
+	if s.createEntered != nil {
+		close(s.createEntered)
+		<-s.createProceed
+	}
+	return s.BackupStore.CreateAppPause(ctx, p)
+}
+
+func (s *slowStore) ListAppPauses(ctx context.Context) ([]*store.AppPause, error) {
+	if s.staleList != nil {
+		return s.staleList, nil
+	}
+	return s.BackupStore.ListAppPauses(ctx)
+}
+
+// Un arrêt qui tombe pendant l'écriture de la note ne doit ni planter, ni
+// laisser l'application figée.
+func TestShutdown_PendantUneMiseEnPause(t *testing.T) {
+	ctx := context.Background()
+	c := boutique()
+	s := &slowStore{BackupStore: newBackupStore(t), createEntered: make(chan struct{}), createProceed: make(chan struct{})}
+	f := newFreezer(c, s)
+
+	frozen := make(chan error, 1)
+	go func() {
+		_, err := f.Freeze(ctx, "boutique")
+		frozen <- err
+	}()
+	<-s.createEntered
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.Shutdown(ctx) }()
+	time.Sleep(50 * time.Millisecond) // Shutdown atteint la pause en cours
+	close(s.createProceed)
+
+	require.NoError(t, <-stopped)
+	<-frozen
+	_, n := c.state()
+	assert.Zero(t, n, "rien ne reste figé après l'arrêt")
+	assert.Empty(t, pauses(t, s))
+}
+
+func TestFreeze_RefuseApresShutdown(t *testing.T) {
+	ctx := context.Background()
+	c, s := boutique(), newBackupStore(t)
+	f := newFreezer(c, s)
+	require.NoError(t, f.Shutdown(ctx))
+	_, err := f.Freeze(ctx, "boutique")
+	require.ErrorIs(t, err, backup.ErrStopped)
+	_, n := c.state()
+	assert.Zero(t, n)
+}
+
+// Une pause expirée dont la reprise échoue reste une erreur pour l'arrêt :
+// des conteneurs sont encore figés.
+func TestShutdown_SignaleUneRepriseRateeApresEcheance(t *testing.T) {
+	ctx := context.Background()
+	c, s := boutique(), newBackupStore(t)
+	f := newFreezer(c, s, backup.WithDefaultPauseLimit(30*time.Millisecond))
+	unpausing, proceed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	c.mu.Lock()
+	c.unpauseErrs = 1000
+	c.onUnpause = func(string) {
+		once.Do(func() { close(unpausing) })
+		<-proceed
+	}
+	c.mu.Unlock()
+	_, err := f.Freeze(ctx, "boutique")
+	require.NoError(t, err)
+
+	<-unpausing // l'échéance est tombée, sa reprise est en cours
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.Shutdown(ctx) }()
+	time.Sleep(50 * time.Millisecond)
+	close(proceed)
+	require.Error(t, <-stopped)
+	require.Len(t, pauses(t, s), 1, "la note reste pour le prochain démarrage")
+}
+
+// Si Docker ne répond plus pendant une pause, l'arrêt rend la main à son
+// échéance au lieu d'attendre sans fin.
+func TestShutdown_RespecteSonDelai(t *testing.T) {
+	c, s := boutique(), newBackupStore(t)
+	blocked, unblock := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	c.onPause = func(string) {
+		once.Do(func() { close(blocked) })
+		<-unblock
+	}
+	t.Cleanup(func() { close(unblock) })
+	f := newFreezer(c, s)
+	go func() { _, _ = f.Freeze(context.Background(), "boutique") }()
+	<-blocked
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	stopped := make(chan error, 1)
+	go func() { stopped <- f.Shutdown(ctx) }()
+	select {
+	case err := <-stopped:
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(3 * time.Second):
+		t.Fatal("Shutdown ne respecte pas son délai")
+	}
+}
+
+// Recover travaille sur une liste lue avant : il ne doit pas libérer une
+// application qu'une nouvelle pause est en train de figer.
+func TestRecover_NeTouchePasUneNouvellePause(t *testing.T) {
+	ctx := context.Background()
+	c := boutique()
+	base := newBackupStore(t)
+	// La note de l'ancienne pause a déjà été effacée, mais Recover l'a lue avant.
+	s := &slowStore{BackupStore: base, staleList: []*store.AppPause{{
+		ProjectID: "boutique", Containers: []string{"c-web", "c-app", "c-cache", "c-db"},
+		PausedAt: time.Now().UTC(), Deadline: time.Now().UTC().Add(time.Minute),
+	}}}
+	recovering, proceed := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	c.onUnpause = func(string) {
+		once.Do(func() { close(recovering) })
+		<-proceed
+	}
+	f := newFreezer(c, s)
+	recovered := make(chan error, 1)
+	go func() { recovered <- f.Recover(ctx) }()
+	<-recovering
+
+	_, err := f.Freeze(ctx, "boutique")
+	close(proceed)
+	require.NoError(t, <-recovered)
+	require.ErrorIs(t, err, backup.ErrAlreadyFrozen, "une libération en cours bloque la nouvelle pause")
 }

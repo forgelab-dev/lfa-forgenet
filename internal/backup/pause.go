@@ -29,6 +29,8 @@ var (
 	// ErrPauseExpired : la pause a dépassé sa durée maximale, et l'application
 	// est repartie. La copie faite pendant la pause doit être abandonnée.
 	ErrPauseExpired = errors.New("la pause a dépassé sa durée maximale : l'application est repartie")
+	// ErrStopped : ForgeNet s'arrête, aucune nouvelle pause n'est acceptée.
+	ErrStopped = errors.New("arrêt en cours : aucune nouvelle pause")
 )
 
 // Containers fige et libère les conteneurs : *docker.Engine.
@@ -62,6 +64,8 @@ type Freezer struct {
 
 	mu     sync.Mutex
 	active map[string]*Freeze
+	// recovering : applications que Recover est en train de libérer.
+	recovering map[string]bool
 
 	started  chan struct{}
 	done     chan struct{}
@@ -99,6 +103,7 @@ func NewFreezer(c Containers, s store.BackupStore, logger zerolog.Logger, opts .
 		backoff:      releaseBackoff,
 		retry:        recoverRetry,
 		active:       make(map[string]*Freeze),
+		recovering:   make(map[string]bool),
 		started:      make(chan struct{}),
 		done:         make(chan struct{}),
 		stop:         make(chan struct{}),
@@ -134,45 +139,56 @@ func (f *Freezer) Freeze(ctx context.Context, projectID string) (*Freeze, error)
 		freezer: f, projectID: projectID, containers: order, limit: limit,
 		expired: make(chan struct{}), released: make(chan struct{}),
 	}
-	// La place est réservée avant tout : une seule pause par application, et
-	// Recover ne touche pas à une application en train d'être figée.
+	// fz.mu est tenu jusqu'à la fin de la mise en pause : un Resume ou une
+	// échéance qui tombe pendant ce temps attend une pause complète, au lieu de
+	// libérer des conteneurs que la boucle allait encore figer.
+	fz.mu.Lock()
+	defer fz.mu.Unlock()
+
+	// La place est réservée avant tout : une seule pause par application, pas
+	// pendant que Recover la libère, et plus aucune une fois l'arrêt commencé.
 	f.mu.Lock()
-	if _, busy := f.active[projectID]; busy {
+	select {
+	case <-f.stop:
+		f.mu.Unlock()
+		return nil, ErrStopped
+	default:
+	}
+	if _, busy := f.active[projectID]; busy || f.recovering[projectID] {
 		f.mu.Unlock()
 		return nil, ErrAlreadyFrozen
 	}
 	f.active[projectID] = fz
 	f.mu.Unlock()
 
+	start := time.Now()
 	now := f.now()
 	pause := &store.AppPause{ProjectID: projectID, Containers: order, PausedAt: now, Deadline: now.Add(limit)}
 	if err := f.settings.CreateAppPause(ctx, pause); err != nil {
 		f.mu.Lock()
 		delete(f.active, projectID)
 		f.mu.Unlock()
+		fz.state = resumed
+		close(fz.released)
 		if errors.Is(err, store.ErrConflict) {
 			return nil, ErrAlreadyFrozen
 		}
 		return nil, err
 	}
 
-	// L'échéance part de la note, et attend la fin de la pause (fz.mu) : elle
-	// libère alors tous les conteneurs, même si Docker a été lent.
-	fz.mu.Lock()
-	fz.timer = time.AfterFunc(limit, fz.expire)
+	// L'échéance part de la note : le temps passé à l'écrire est déduit.
+	fz.timer = time.AfterFunc(max(limit-time.Since(start), 0), fz.expire)
 	for i, id := range order {
 		if err := f.containers.Pause(ctx, id); err != nil {
 			// Ceux déjà figés repartent, et la note est effacée.
 			fz.state = resumed
 			fz.timer.Stop()
 			fz.containers = order[:i]
-			fz.mu.Unlock()
 			fz.err = fz.release(ctx)
 			close(fz.released)
 			return nil, errors.Join(fmt.Errorf("pause de %s : %w", projectID, err), fz.err)
 		}
 	}
-	fz.mu.Unlock()
 	f.logger.Info().Str("project_id", projectID).Int("conteneurs", len(order)).Dur("limite", limit).Msg("application figée")
 	return fz, nil
 }
@@ -259,24 +275,38 @@ func (f *Freezer) Recover(ctx context.Context) error {
 	}
 	var errs []error
 	for _, p := range pauses {
+		// La liste a pu vieillir : l'application est réservée le temps de la
+		// libérer, pour qu'une nouvelle pause ne soit ni défaite ni effacée.
 		f.mu.Lock()
 		_, mine := f.active[p.ProjectID]
+		if mine || f.recovering[p.ProjectID] {
+			f.mu.Unlock()
+			continue
+		}
+		f.recovering[p.ProjectID] = true
 		f.mu.Unlock()
-		if mine {
-			continue
-		}
-		if err := f.unpauseAll(ctx, p.Containers); err != nil {
-			errs = append(errs, fmt.Errorf("reprise de %s : %w", p.ProjectID, err))
-			continue
-		}
-		if err := f.settings.DeleteAppPause(ctx, p.ProjectID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		err := f.recoverOne(ctx, p)
+		f.mu.Lock()
+		delete(f.recovering, p.ProjectID)
+		f.mu.Unlock()
+		if err != nil {
 			errs = append(errs, err)
-			continue
 		}
-		f.logger.Warn().Str("project_id", p.ProjectID).Time("figee_le", p.PausedAt).
-			Msg("application restée figée par un arrêt de ForgeNet : libérée")
 	}
 	return errors.Join(errs...)
+}
+
+// recoverOne libère une application notée figée, puis efface sa note.
+func (f *Freezer) recoverOne(ctx context.Context, p *store.AppPause) error {
+	if err := f.unpauseAll(ctx, p.Containers); err != nil {
+		return fmt.Errorf("reprise de %s : %w", p.ProjectID, err)
+	}
+	if err := f.settings.DeleteAppPause(ctx, p.ProjectID); err != nil && !errors.Is(err, store.ErrNotFound) {
+		return err
+	}
+	f.logger.Warn().Str("project_id", p.ProjectID).Time("figee_le", p.PausedAt).
+		Msg("application restée figée par un arrêt de ForgeNet : libérée")
+	return nil
 }
 
 // unpauseAll libère les conteneurs dans l'ordre inverse de la pause.
@@ -319,7 +349,9 @@ func (f *Freezer) Start() error {
 }
 
 // Shutdown libère toutes les applications figées par ce ForgeNet : un arrêt
-// propre ne laisse rien de figé.
+// propre ne laisse rien de figé. Il rend la main à l'échéance de ctx même si
+// Docker ne répond plus ; les reprises continuent alors en arrière-plan, et
+// une note restée sera reprise au prochain démarrage.
 func (f *Freezer) Shutdown(ctx context.Context) error {
 	f.stopOnce.Do(func() { close(f.stop) })
 	f.mu.Lock()
@@ -328,11 +360,35 @@ func (f *Freezer) Shutdown(ctx context.Context) error {
 		active = append(active, fz)
 	}
 	f.mu.Unlock()
-	var errs []error
+
+	var (
+		mu   sync.Mutex
+		errs []error
+		wg   sync.WaitGroup
+	)
 	for _, fz := range active {
-		if err := fz.Resume(ctx); err != nil && !errors.Is(err, ErrPauseExpired) {
-			errs = append(errs, err)
-		}
+		wg.Go(func() {
+			// Une pause déjà expirée n'est pas une erreur d'arrêt ; une
+			// reprise ratée, si : fz.err est relu après la fin de la reprise.
+			_ = fz.Resume(ctx)
+			if fz.err != nil {
+				mu.Lock()
+				errs = append(errs, fz.err)
+				mu.Unlock()
+			}
+		})
+	}
+	resumed := make(chan struct{})
+	go func() {
+		wg.Wait()
+		close(resumed)
+	}()
+	select {
+	case <-resumed:
+	case <-ctx.Done():
+		mu.Lock()
+		defer mu.Unlock()
+		return errors.Join(append(errs, ctx.Err())...)
 	}
 	select {
 	case <-f.started:
@@ -421,6 +477,13 @@ func (fz *Freeze) expire() {
 // libérera l'application.
 func (fz *Freeze) release(ctx context.Context) error {
 	f := fz.freezer
+	// L'application ne quitte la liste des pauses actives qu'une fois sa note
+	// effacée : Recover ne peut pas la voir entre les deux.
+	defer func() {
+		f.mu.Lock()
+		delete(f.active, fz.projectID)
+		f.mu.Unlock()
+	}()
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
 	var err error
@@ -435,9 +498,6 @@ func (fz *Freeze) release(ctx context.Context) error {
 			break
 		}
 	}
-	f.mu.Lock()
-	delete(f.active, fz.projectID)
-	f.mu.Unlock()
 	if err != nil {
 		f.logger.Error().Err(err).Str("project_id", fz.projectID).Msg("reprise de l'application impossible : nouvel essai au prochain démarrage")
 		return fmt.Errorf("reprise de %s : %w", fz.projectID, err)
