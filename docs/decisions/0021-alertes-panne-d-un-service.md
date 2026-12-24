@@ -77,6 +77,15 @@ Un `docker stop` lancé à la main sur le serveur, hors de ForgeNet, donne un
 `kill` puis `stop` : traité comme un arrêt demandé, sans alerte. Un `die` seul,
 un `oom`, une sonde malade ou une boucle de redémarrage sont des pannes.
 
+Un arrêt du démon Docker ou un redémarrage de la machine donne aussi `kill`,
+`stop` et `die` à chaque conteneur : ce n'est pas un arrêt à la main. Sans
+distinction, un service qui ne repart pas ensuite passerait pour arrêté
+volontairement, et personne ne serait prévenu. ForgeNet repère donc l'arrêt du
+démon (l'événement `daemon` du flux, ou un flux coupé suivi d'un démon
+relancé) et, au premier relevé qui suit, compare chaque service à son état
+attendu : un service qui tournait avant et ne tourne plus ouvre une alerte,
+quels que soient les événements reçus avant l'arrêt.
+
 ### Ouvrir et fermer une alerte
 
 - **Un délai de 60 secondes avant l'envoi** : un service qui redémarre seul et
@@ -161,3 +170,6 @@ administrateurs règlent les destinataires.
 - Le serveur redémarré pendant une panne, et pendant un envoi en attente :
   l'alerte reste ouverte, l'envoi part.
 - Le démon Docker relancé : l'abonnement reprend, le relevé rattrape.
+- Le démon arrêté puis relancé, et la machine redémarrée, avec un service qui
+  ne repart pas (`restart: "no"`) : une alerte s'ouvre pour lui, aucune pour
+  ceux qui sont repartis.
