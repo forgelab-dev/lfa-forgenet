@@ -51,6 +51,10 @@ Usage : forgenet COMMANDE [options]
                           ancienne (root).
   restore DOSSIER         Revient à une sauvegarde : son nom, tel que
                           « forgenet backups » l'affiche (root).
+  secrets rotate          Change la clé qui chiffre les secrets en base :
+                          sauvegarde, nouvelle clé, secrets rechiffrés d'un
+                          bloc, ancienne clé retirée. Le serveur s'arrête
+                          quelques secondes (root).
   user create --username NOM --email ADRESSE [--role admin|member]
                           Crée un compte ; le mot de passe est demandé.
   user set-password --username NOM
@@ -321,6 +325,15 @@ cmd_restore() {
 	exec bash "$script" --dir "$INSTALL_DIR" --restore "$1"
 }
 
+cmd_secrets() {
+	[ "${1-}" = rotate ] && [ $# -eq 1 ] || die "usage : sudo forgenet secrets rotate"
+	need_root "secrets rotate"
+	need_docker
+	local script
+	script="$(installer)"
+	exec bash "$script" --dir "$INSTALL_DIR" --rotate-secret-key
+}
+
 cmd_user() {
 	[ $# -gt 0 ] || die "usage : forgenet user create --username NOM --email ADRESSE [--role admin|member] | forgenet user set-password --username NOM | forgenet user set-email --username NOM --email ADRESSE | forgenet user login-link --username NOM [--send] | forgenet user suspend|resume|delete --username NOM"
 	need_docker
@@ -343,6 +356,7 @@ main() {
 	update) cmd_update "$@" ;;
 	backups) cmd_backups "$@" ;;
 	restore) cmd_restore "$@" ;;
+	secrets) cmd_secrets "$@" ;;
 	user) cmd_user "$@" ;;
 	help | -h | --help) usage ;;
 	*) die "commande inconnue : $cmd (la liste : forgenet help)" ;;

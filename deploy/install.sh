@@ -39,6 +39,7 @@ SOURCE_DIR=""
 DOMAIN_SET=0
 UPDATE=0
 RESTORE=""
+ROTATE_KEY=0
 VERSION_SET=0
 EMAIL_SET=0
 SMTP_HOST="${FORGENET_SMTP_HOST-}"
@@ -77,6 +78,9 @@ Usage : sudo bash install.sh [options]
   --restore DOSSIER   Revient à une sauvegarde de /opt/forgenet/sauvegardes
                       (son nom ou son chemin) : base, .env et fichiers
                       d'installation, avec la version qu'ils désignent.
+  --rotate-secret-key Change la clé qui chiffre les secrets en base (#209) :
+                      sauvegarde, nouvelle clé, secrets rechiffrés d'un bloc,
+                      ancienne clé retirée. Reprend une rotation interrompue.
   --smtp-host HÔTE    Relais SMTP pour les e-mails de ForgeNet (ADR-0014).
                       --smtp-host "" coupe l'envoi d'e-mails. Remplace les
                       réglages faits depuis la page Réglages (ADR-0015).
@@ -135,6 +139,7 @@ while [ $# -gt 0 ]; do
 	--source) need_value "$@"; SOURCE_DIR="$2"; shift 2 ;;
 	--update) UPDATE=1; shift ;;
 	--restore) need_value "$@"; RESTORE="$2"; shift 2 ;;
+	--rotate-secret-key) ROTATE_KEY=1; shift ;;
 	-h | --help) usage; exit 0 ;;
 	*) die "option inconnue : $1 (voir --help)" ;;
 	esac
@@ -173,6 +178,9 @@ fi
 [[ "$INSTALL_DIR" =~ ^/[A-Za-z0-9._/-]+$ ]] || die "--dir attend un chemin absolu fait de lettres, chiffres, . _ - et / (reçu : « $INSTALL_DIR »)"
 if [ -n "$RESTORE" ] && [ "$UPDATE" -eq 1 ]; then
 	die "--restore et --update ne vont pas ensemble"
+fi
+if [ "$ROTATE_KEY" -eq 1 ] && { [ "$UPDATE" -eq 1 ] || [ -n "$RESTORE" ]; }; then
+	die "--rotate-secret-key ne va pas avec --update ni --restore : une opération à la fois"
 fi
 case "$TELEMETRY" in
 "" | on | off) ;;
@@ -341,6 +349,18 @@ set_env() {
 
 get_env() { sed -n "s/^$1=//p" "$INSTALL_DIR/.env" | tail -n 1; }
 
+# unset_env retire CLÉ de .env, par le même remplacement atomique que set_env.
+unset_env() {
+	local key="$1" file="$INSTALL_DIR/.env" tmp
+	tmp="$(mktemp "$INSTALL_DIR/.env.XXXXXX")"
+	grep -v "^${key}=" "$file" >"$tmp" || true
+	chmod 0600 "$tmp"
+	mv "$tmp" "$file"
+}
+
+# new_secret_key tire une clé de 32 octets, en 64 caractères hexadécimaux.
+new_secret_key() { head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+
 write_files() {
 	info "Fichiers d'installation dans $INSTALL_DIR"
 	install -d -m 0750 "$INSTALL_DIR"
@@ -366,7 +386,7 @@ write_files() {
 	# illisibles. Distincte de la clé de session, qu'on change pour fermer
 	# toutes les sessions.
 	if [ -z "$(get_env FORGENET_SECRET_KEY)" ]; then
-		set_env FORGENET_SECRET_KEY "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+		set_env FORGENET_SECRET_KEY "$(new_secret_key)"
 		ok "clé des secrets générée"
 	fi
 	set_env FORGENET_VERSION "$VERSION"
@@ -857,9 +877,58 @@ restore_backup() {
 	ok "ForgeNet est revenu à la sauvegarde $(basename "$dir")"
 }
 
+# rotate_secret_key change la clé des secrets sans jamais rendre un secret
+# illisible (#209). À chaque étape, le serveur relancé lit tout :
+#   1. sauvegarde de la base et de .env, comme avant une mise à jour ;
+#   2. .env reçoit la nouvelle clé et garde l'ancienne en clé précédente ;
+#   3. les secrets sont rechiffrés d'un bloc, serveur arrêté, par un conteneur
+#      jetable de l'image en place ; les clés passent par l'entrée standard ;
+#   4. l'ancienne clé est retirée de .env, puis le serveur redémarre.
+# Si .env porte déjà une clé précédente, une rotation a été interrompue : elle
+# est reprise avec les mêmes clés plutôt que d'en tirer une nouvelle.
+rotate_secret_key() {
+	[ "$(id -u)" -eq 0 ] || die "lancez le script en root : sudo forgenet secrets rotate"
+	[ -f "$INSTALL_DIR/.env" ] || die "aucune installation dans $INSTALL_DIR"
+	local current previous image
+	current="$(get_env FORGENET_SECRET_KEY)"
+	previous="$(get_env FORGENET_SECRET_KEY_PREVIOUS)"
+	[ -n "$current" ] || die "aucune clé des secrets dans $INSTALL_DIR/.env : rien à changer (une mise à jour la crée)"
+	image="$(docker inspect -f '{{.Config.Image}}' forgenet-server 2>/dev/null)" || die "conteneur forgenet-server introuvable"
+	if [ -n "$previous" ]; then
+		info "Reprise de la rotation de la clé des secrets interrompue"
+	else
+		backup_installed "rotation-cle"
+		previous="$current"
+		current="$(new_secret_key)"
+		set_env FORGENET_SECRET_KEY_PREVIOUS "$previous"
+		set_env FORGENET_SECRET_KEY "$current"
+		info "Nouvelle clé des secrets écrite dans $INSTALL_DIR/.env, l'ancienne gardée le temps de la rotation"
+	fi
+	# Le volume de données seul : ni le socket Docker ni rien d'autre du serveur.
+	local volume
+	volume="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/forgenet"}}{{.Name}}{{end}}{{end}}' forgenet-server)"
+	[ -n "$volume" ] || die "volume de données de forgenet-server introuvable"
+	compose stop server
+	if ! printf '%s\n%s\n' "$previous" "$current" |
+		docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges \
+			-v "$volume:/var/lib/forgenet" "$image" secrets rotate; then
+		start_stack
+		die "rotation impossible (message ci-dessus) : aucun secret n'a changé, le serveur lit les deux clés ; relancez sudo forgenet secrets rotate une fois la cause corrigée"
+	fi
+	unset_env FORGENET_SECRET_KEY_PREVIOUS
+	start_stack
+	ok "clé des secrets changée, l'ancienne est retirée de $INSTALL_DIR/.env"
+	printf '    Une sauvegarde faite avant cette rotation se restaure avec son propre .env,\n'
+	printf '    qui porte la clé d'"'"'alors : « sudo forgenet restore » remet les deux ensemble.\n'
+}
+
 main() {
 	if [ -n "$RESTORE" ]; then
 		restore_backup
+		exit 0
+	fi
+	if [ "$ROTATE_KEY" -eq 1 ]; then
+		rotate_secret_key
 		exit 0
 	fi
 	if [ "$UPDATE" -eq 1 ]; then
