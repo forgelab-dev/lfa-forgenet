@@ -402,3 +402,32 @@ func TestApplyKeepsTheSecretKey(t *testing.T) {
 	assert.Contains(t, in.docker.env, "FORGENET_SECRET_KEY="+key, "changer la clé rendrait le mot de passe du relais illisible")
 	assert.Equal(t, 1, strings.Count(in.docker.env, "FORGENET_SECRET_KEY="))
 }
+
+// Les adresses par défaut sont celles de GitHub, en HTTPS : une adresse en
+// clair n'est acceptée que sous une base réglée exprès (le faux GitHub des
+// tests), jamais à côté.
+func TestSourceDefaultsAndPlainHTTP(t *testing.T) {
+	assert.Equal(t, "https://api.github.com", Source{}.api())
+	assert.Equal(t, "https://raw.githubusercontent.com", Source{}.raw())
+	assert.Equal(t, "ghcr.io/forgelab-dev/forgenet-server", OfficialImage)
+
+	_, err := Source{}.get(context.Background(), "http://exemple.org/fiche", maxFileBytes)
+	require.ErrorContains(t, err, "adresse refusée")
+
+	gh := fakeGitHub(t, map[string]string{"v0.2.0": fiche("0.2.0")})
+	_, err = Source{API: gh.URL, Raw: gh.URL + "/raw", UserAgent: "forgenet/test"}.get(context.Background(), "http://exemple.org/fiche", maxFileBytes)
+	require.ErrorContains(t, err, "adresse refusée", "hors des bases réglées")
+}
+
+// Le test avec un vrai Docker remplace les valeurs par défaut à la
+// construction (-ldflags -X) : Source{} suit alors le faux GitHub.
+func TestSourceFollowsBuildTimeDefaults(t *testing.T) {
+	gh := fakeGitHub(t, map[string]string{"v0.2.0": fiche("0.2.0")})
+	old := defaultAPI
+	defaultAPI = gh.URL
+	t.Cleanup(func() { defaultAPI = old })
+
+	r, err := Source{UserAgent: "forgenet/test"}.Latest(context.Background(), false)
+	require.NoError(t, err)
+	assert.Equal(t, "0.2.0", r.Version)
+}
