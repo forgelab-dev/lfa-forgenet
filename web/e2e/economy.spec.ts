@@ -52,6 +52,10 @@ async function meter(cdp: CDPSession): Promise<{ take: () => number }> {
   };
 }
 
+/** La pastille d'état de la liaison, pas un texte qui dirait la même chose. */
+const badge = (page: Page, text: string) =>
+  page.getByRole('status').filter({ hasText: new RegExp(`^${text}`) });
+
 const ko = (bytes: number) => `${(bytes / 1024).toFixed(1)} Ko`;
 
 test('mode économe : moins de données, chiffres datés, choix gardé', async ({ page }, testInfo) => {
@@ -61,7 +65,7 @@ test('mode économe : moins de données, chiffres datés, choix gardé', async (
 
   await logIn(page);
   await page.goto('/surveillance');
-  await expect(page.getByText('En direct')).toBeVisible();
+  await expect(badge(page, 'En direct')).toBeVisible();
   const toggle = page.getByRole('switch', { name: 'Mode économe' });
   await expect(toggle).not.toBeChecked();
 
@@ -87,23 +91,23 @@ test('mode économe : moins de données, chiffres datés, choix gardé', async (
   // Le choix est gardé d'une visite à l'autre.
   await page.reload();
   await expect(page.getByRole('switch', { name: 'Mode économe' })).toBeChecked();
-  await expect(page.getByText('relevés une fois par minute', { exact: false })).toBeVisible();
+  await expect(page.getByText(/actifs? · relevés une fois par minute/)).toBeVisible();
 
   // Connexion coupée : les chiffres restent, avec leur heure, et l'échec se voit.
   await expect(page.getByText(/^chiffres de \d+ h \d{2}$/)).toBeVisible();
   await page.context().setOffline(true);
   await page.getByRole('button', { name: 'Actualiser' }).click();
-  await expect(page.getByText('Relève ratée')).toBeVisible();
+  await expect(badge(page, 'Relève ratée')).toBeVisible();
   await expect(page.getByText(/^chiffres de \d+ h \d{2}$/)).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('releve-ratee.png'), fullPage: true });
 
   await page.context().setOffline(false);
   await page.getByRole('button', { name: 'Actualiser' }).click();
-  await expect(page.getByText('Mode économe', { exact: true })).toBeVisible();
+  await expect(badge(page, 'Mode économe')).toBeVisible();
 
   // Retour au direct, pour les tests suivants.
   await page.getByRole('switch', { name: 'Mode économe' }).click();
-  await expect(page.getByText('En direct')).toBeVisible();
+  await expect(badge(page, 'En direct')).toBeVisible();
 });
 
 test('sur une connexion lente, un geste ne part pas deux fois', async ({ page }) => {
