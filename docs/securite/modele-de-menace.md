@@ -139,16 +139,17 @@ Il a le pouvoir de root sur le serveur (voir plus haut). Ce qui en limite les d�
 
 Les statistiques d'usage ne partent que si un administrateur les active, et ne portent ni domaine, ni nom, ni contenu ([ADR-0017](../decisions/0017-telemetrie-opt-in.md)).
 
-## Écarts sans issue
+## Écarts à combler avant la 1.0
 
-Ces manques ont été relevés en écrivant ce document. Ils n'ont pas encore d'issue : à décider avant la 1.0.
+Ces manques ont été relevés en écrivant ce document, et ont chacun leur issue dans l'étape « Sécurité » (#207) :
 
-- **Second facteur pour les administrateurs.** Un compte administrateur volé, c'est le serveur.
+- **Second facteur pour les comptes, obligatoire pour les administrateurs** (#227). Un compte administrateur volé,
+  c'est le serveur.
 - **Vérification de la signature cosign par le serveur** avant une mise à jour, au lieu de la seule confiance dans la
-  fiche servie par GitHub.
-- **Jeton de session en cookie `HttpOnly`**, à rediscuter avec l'ADR-0006.
+  fiche servie par GitHub (#228).
+- **Jeton de session en cookie `HttpOnly`**, à rediscuter avec l'ADR-0006 (#229).
 - **Accès au socket Docker par un intermédiaire** qui ne laisse passer que les appels dont ForgeNet a besoin, au lieu
-  du socket entier.
+  du socket entier (#230).
 
 Ce document se tient à jour avec le code : une pull request qui ajoute, retire ou affaiblit une protection le
 modifie dans la même pull request.
@@ -168,7 +169,7 @@ limited by a locked-down server container (non-root user, read-only filesystem, 
 reserved to administrators, the server listening on `127.0.0.1` only, Compose files that cannot read server
 variables, and Marketplace templates that may not request any privilege.
 
-Known gaps without an issue yet: no second factor for administrators, cosign signatures produced by CI but not
-verified by the server itself, the session token kept in `sessionStorage` rather than an `HttpOnly` cookie, and the
-full Docker socket rather than a filtering proxy. In progress: key rotation (#209), encrypted application backups
-(#167), a real-Docker failure test for updates (#210), log access rules (#185) and disk alerts (#170).
+Known gaps, each with its issue before 1.0: no second factor for administrators (#227), cosign signatures produced by
+CI but not verified by the server itself (#228), the session token kept in `sessionStorage` rather than an `HttpOnly`
+cookie (#229), and the full Docker socket rather than a filtering proxy (#230).
+In progress: key rotation (#209), encrypted application backups (#167), a real-Docker failure test for updates (#210), log access rules (#185) and disk alerts (#170).
