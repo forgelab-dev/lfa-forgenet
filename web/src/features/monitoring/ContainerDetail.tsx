@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { isFresh } from '../../lib/live/useLive';
 import { formatBytes, formatPercent, formatRate } from './format';
 import { useContainerDetail } from './live';
 import { rates } from './series';
@@ -25,7 +26,7 @@ export function ContainerDetail({ containerId, rangeMs, now }: Props) {
   const used = Number(latest?.memory?.usageBytes ?? 0n);
   const memPercent = latest?.memory?.usagePercent;
   const axis = rangeMs > 15 * 60_000 ? ['−1 h', '−30 min'] : ['−15 min', '−7 min 30'];
-  const stale = status.state !== 'live';
+  const stale = !isFresh(status);
 
   return (
     <div className={stale ? '[&_svg]:opacity-60' : ''}>
