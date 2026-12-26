@@ -19,6 +19,12 @@ de ce tag, qui installe cette image par défaut.
 3. **Fusionner cette PR publie la version.** Le même workflow :
    - crée le tag et la release GitHub, marquée « pré-version » tant que
      ForgeNet est en alpha (`prerelease` dans `release-please-config.json`) ;
+   - essaie la mise à jour sur le tag avec un vrai Docker
+     (`deploy/tests/maj_vrai_docker.sh`) : retour arrière après une image
+     cassée, mise à jour réussie, restauration. S'il échoue, rien n'est publié :
+     sans fiche, la release reste invisible pour les installations. Ce test ne
+     peut pas tourner sur la PR de version, ouverte avec le jeton du workflow,
+     pour laquelle GitHub ne lance aucun workflow ;
    - construit l'image pour **amd64 et arm64** ;
    - la publie avec deux étiquettes, `X.Y.Z` et `X.Y`, sans `latest` ;
    - y joint sa **provenance** (SLSA, `mode=max`) et son **SBOM** ;

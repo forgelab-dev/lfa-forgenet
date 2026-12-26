@@ -68,9 +68,9 @@ jobs:
               - 'internal/telemetry/**'
               - 'testdata/telemetrie/**'
               - '.github/workflows/ci.yml'
-            # La mise à jour avec un vrai Docker (#210). La pull request de
-            # release touche deploy/install.sh : le test tourne avant chaque
-            # release.
+            # La mise à jour avec un vrai Docker (#210), à chaque changement qui
+            # la touche. Avant chaque release, c'est release.yml qui le lance :
+            # GitHub ne lance aucun workflow pour la pull request de release.
             maj:
               - 'deploy/**'
               - 'internal/update/**'
