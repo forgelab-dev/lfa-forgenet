@@ -22,7 +22,7 @@ var (
 
 // variablesPurpose lie le chiffré à son usage (sealed.Box) : un autre
 // secret de la base, copié dans la colonne, ne s'ouvrirait pas.
-const variablesPurpose = "deployment.variables"
+const variablesPurpose = store.SealedDeploymentVariables
 
 // mask remplace une valeur secrète dans le journal et les messages d'échec.
 const mask = "••••••"

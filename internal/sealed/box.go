@@ -18,17 +18,19 @@ import (
 // KeySize est la taille de la clé : 32 octets, soit AES-256.
 const KeySize = 32
 
-// version précède chaque chiffré : une rotation de clé pourra plus tard
-// changer de format sans rendre illisibles les chiffrés en place.
+// version précède chaque chiffré : un format nouveau pourra plus tard
+// s'ajouter sans rendre illisibles les chiffrés en place.
 const version byte = 1
 
 // ErrUnreadable est retourné quand un chiffré ne s'ouvre pas : clé changée,
 // donnée abîmée, ou chiffré prévu pour un autre usage.
 var ErrUnreadable = errors.New("secret illisible avec la clé de ce serveur (FORGENET_SECRET_KEY changée ou absente)")
 
-// Box chiffre et déchiffre avec la clé du serveur.
+// Box chiffre avec la clé du serveur, et déchiffre avec elle ou avec la clé
+// précédente pendant une rotation (#209).
 type Box struct {
-	aead cipher.AEAD
+	aead     cipher.AEAD
+	previous []cipher.AEAD
 }
 
 // ParseKey lit une clé de 64 caractères hexadécimaux, la forme qu'install.sh
@@ -41,8 +43,26 @@ func ParseKey(text string) ([]byte, error) {
 	return key, nil
 }
 
-// NewBox prépare le chiffrement avec une clé de KeySize octets.
-func NewBox(key []byte) (*Box, error) {
+// NewBox prépare le chiffrement avec une clé de KeySize octets. Les clés
+// previous ne servent qu'à ouvrir : pendant une rotation, un chiffré pas
+// encore refait reste lisible.
+func NewBox(key []byte, previous ...[]byte) (*Box, error) {
+	aead, err := newAEAD(key)
+	if err != nil {
+		return nil, err
+	}
+	b := &Box{aead: aead}
+	for _, k := range previous {
+		p, err := newAEAD(k)
+		if err != nil {
+			return nil, fmt.Errorf("clé précédente : %w", err)
+		}
+		b.previous = append(b.previous, p)
+	}
+	return b, nil
+}
+
+func newAEAD(key []byte) (cipher.AEAD, error) {
 	if len(key) != KeySize {
 		return nil, fmt.Errorf("clé des secrets : %d octets attendus, %d reçus", KeySize, len(key))
 	}
@@ -50,11 +70,7 @@ func NewBox(key []byte) (*Box, error) {
 	if err != nil {
 		return nil, fmt.Errorf("clé des secrets : %w", err)
 	}
-	aead, err := cipher.NewGCM(block)
-	if err != nil {
-		return nil, fmt.Errorf("clé des secrets : %w", err)
-	}
-	return &Box{aead: aead}, nil
+	return cipher.NewGCM(block)
 }
 
 // Seal chiffre plaintext pour l'usage purpose (ex. « mail_settings.password ») :
@@ -71,16 +87,19 @@ func (b *Box) Seal(purpose string, plaintext []byte) ([]byte, error) {
 	return b.aead.Seal(out, nonce, plaintext, []byte(purpose)), nil
 }
 
-// Open déchiffre ce que Seal a produit pour le même usage ; ErrUnreadable
-// pour tout autre chiffré, sans dire pourquoi.
+// Open déchiffre ce que Seal a produit pour le même usage, avec la clé du
+// serveur puis les précédentes ; ErrUnreadable pour tout autre chiffré, sans
+// dire pourquoi. GCM authentifie : une mauvaise clé échoue, elle ne rend
+// jamais un faux clair.
 func (b *Box) Open(purpose string, sealed []byte) ([]byte, error) {
 	n := b.aead.NonceSize()
 	if len(sealed) < 1+n+b.aead.Overhead() || sealed[0] != version {
 		return nil, ErrUnreadable
 	}
-	plain, err := b.aead.Open(nil, sealed[1:1+n], sealed[1+n:], []byte(purpose))
-	if err != nil {
-		return nil, ErrUnreadable
+	for _, aead := range append([]cipher.AEAD{b.aead}, b.previous...) {
+		if plain, err := aead.Open(nil, sealed[1:1+n], sealed[1+n:], []byte(purpose)); err == nil {
+			return plain, nil
+		}
 	}
-	return plain, nil
+	return nil, ErrUnreadable
 }

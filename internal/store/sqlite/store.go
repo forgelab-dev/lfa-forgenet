@@ -26,6 +26,8 @@ type sqliteStore struct {
 	actions     store.ActionTokenStore
 	mail        store.MailSettingsStore
 	telemetry   store.TelemetryStore
+	secrets     store.SecretStore
+	backups     store.BackupStore
 }
 
 // Open initialise une connexion à la base SQLite, applique les migrations requises et retourne un store prêt à l'emploi.
@@ -84,6 +86,8 @@ func Open(ctx context.Context, cfg config.DatabaseConfig) (store.Store, error) {
 	s.actions = newActionTokensStore(db)
 	s.mail = newMailSettingsStore(db)
 	s.telemetry = newTelemetryStore(db)
+	s.secrets = &secretsStore{db: db}
+	s.backups = newBackupsStore(db)
 
 	return s, nil
 }
@@ -122,6 +126,14 @@ func (s *sqliteStore) MailSettings() store.MailSettingsStore {
 
 func (s *sqliteStore) Telemetry() store.TelemetryStore {
 	return s.telemetry
+}
+
+func (s *sqliteStore) Secrets() store.SecretStore {
+	return s.secrets
+}
+
+func (s *sqliteStore) Backups() store.BackupStore {
+	return s.backups
 }
 
 // Ping vérifie que la base de données est accessible.

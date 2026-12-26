@@ -143,10 +143,10 @@ func NewMetricsHandler(cfg Config) *MetricsHandler {
 
 // RegisterRoutes ajoute les routes au multiplexeur.
 func (h *MetricsHandler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /ws/v1/metrics/system", h.serveSystem)
-	mux.HandleFunc("GET /ws/v1/metrics/containers/{id}", h.serveContainer)
+	mux.HandleFunc(auth.RouteMetricsSystem, h.serveSystem)
+	mux.HandleFunc(auth.RouteMetricsContainer, h.serveContainer)
 	if h.cfg.Sweeps != nil {
-		mux.HandleFunc("GET /ws/v1/metrics/containers", h.serveAllContainers)
+		mux.HandleFunc(auth.RouteMetricsAllContainers, h.serveAllContainers)
 	}
 }
 
@@ -238,8 +238,10 @@ func (h *MetricsHandler) serve(w http.ResponseWriter, r *http.Request, pace pace
 	h.wg.Add(1)
 	defer h.wg.Done()
 
+	// Le rôle vient du tableau des niveaux, d'après la route servie.
+	role := auth.RequiredRole(r.Pattern)
 	token := requestToken(r)
-	if !h.authorize(r.Context(), w, token) {
+	if !h.authorize(r.Context(), w, token, role) {
 		return
 	}
 	tick, stop, err := pace(r)
@@ -279,10 +281,10 @@ func (h *MetricsHandler) serve(w http.ResponseWriter, r *http.Request, pace pace
 		h.logger.Debug().Err(err).Msg("poignée de main WebSocket refusée")
 		return
 	}
-	h.stream(conn, token, tick, first, next)
+	h.stream(conn, token, role, tick, first, next)
 }
 
-func (h *MetricsHandler) stream(conn *websocket.Conn, token string, tick <-chan time.Time, first proto.Message, next sample) {
+func (h *MetricsHandler) stream(conn *websocket.Conn, token string, role store.Role, tick <-chan time.Time, first proto.Message, next sample) {
 	defer func() { _ = conn.CloseNow() }()
 
 	// CloseRead lit et ignore les messages du client : ctx est annulé quand
@@ -308,7 +310,7 @@ func (h *MetricsHandler) stream(conn *websocket.Conn, token string, tick <-chan 
 
 		if time.Since(lastCheck) >= h.cfg.RecheckEvery {
 			lastCheck = time.Now()
-			if !h.stillAuthorized(ctx, token) {
+			if !h.stillAuthorized(ctx, token, role) {
 				_ = conn.Close(CloseUnauthorized, "jeton expiré ou révoqué")
 				return
 			}
@@ -344,8 +346,8 @@ func send(ctx context.Context, conn *websocket.Conn, msg proto.Message) error {
 
 // authorize répond 401, 403 ou 503 et renvoie false si l'appel est refusé.
 // Comme la lecture des conteneurs en gRPC, les métriques sont ouvertes aux
-// membres.
-func (h *MetricsHandler) authorize(ctx context.Context, w http.ResponseWriter, token string) bool {
+// membres (auth.Access).
+func (h *MetricsHandler) authorize(ctx context.Context, w http.ResponseWriter, token string, role store.Role) bool {
 	claims, err := h.cfg.Auth.ValidateToken(ctx, token)
 	switch {
 	case err == nil:
@@ -358,7 +360,7 @@ func (h *MetricsHandler) authorize(ctx context.Context, w http.ResponseWriter, t
 		http.Error(w, "vérification de l'authentification indisponible", http.StatusServiceUnavailable)
 		return false
 	}
-	if !claims.Role.Grants(store.RoleMember) {
+	if !claims.Role.Grants(role) {
 		http.Error(w, "droits insuffisants pour cette opération", http.StatusForbidden)
 		return false
 	}
@@ -367,12 +369,12 @@ func (h *MetricsHandler) authorize(ctx context.Context, w http.ResponseWriter, t
 
 // stillAuthorized ne coupe le flux que si le jeton est refusé : une base
 // momentanément indisponible ne ferme pas les flux en cours.
-func (h *MetricsHandler) stillAuthorized(ctx context.Context, token string) bool {
+func (h *MetricsHandler) stillAuthorized(ctx context.Context, token string, role store.Role) bool {
 	claims, err := h.cfg.Auth.ValidateToken(ctx, token)
 	if err != nil {
 		return !auth.IsCredentialError(err)
 	}
-	return claims.Role.Grants(store.RoleMember)
+	return claims.Role.Grants(role)
 }
 
 func (h *MetricsHandler) refuse(w http.ResponseWriter, err error) {
