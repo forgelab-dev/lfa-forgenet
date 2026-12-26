@@ -65,7 +65,8 @@ func runMail(ctx context.Context, args []string, stdout io.Writer) error {
 
 // secretBox prépare le chiffrement des secrets gardés en base (ADR-0015) :
 // le mot de passe du relais, les valeurs des installations (ADR-0019). nil
-// sans clé réglée.
+// sans clé réglée. Pendant une rotation, la clé précédente ouvre encore ce
+// qui n'a pas été rechiffré (#209).
 func secretBox(cfg *config.Config) (*sealed.Box, error) {
 	if cfg.Secrets.Key == "" {
 		return nil, nil
@@ -74,7 +75,14 @@ func secretBox(cfg *config.Config) (*sealed.Box, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sealed.NewBox(key)
+	if cfg.Secrets.PreviousKey == "" {
+		return sealed.NewBox(key)
+	}
+	previous, err := sealed.ParseKey(cfg.Secrets.PreviousKey)
+	if err != nil {
+		return nil, err
+	}
+	return sealed.NewBox(key, previous)
 }
 
 // openRelay assemble le relais : .env, puis les réglages du dashboard s'ils

@@ -23,7 +23,7 @@ const (
 )
 
 // passwordPurpose lie le chiffré du mot de passe à son champ.
-const passwordPurpose = "mail_settings.password"
+const passwordPurpose = store.SealedMailPassword
 
 // ErrNotEditable est retourné quand le serveur n'a pas de clé pour chiffrer
 // le mot de passe du relais : les réglages se changent alors par install.sh.

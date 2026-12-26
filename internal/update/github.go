@@ -26,17 +26,20 @@ type Source struct {
 // FetchFile télécharge un fichier d'installation tel qu'il est dans le tag de
 // la release. Son empreinte est vérifiée par le moteur, contre la fiche.
 func (s Source) FetchFile(ctx context.Context, version, name string) ([]byte, error) {
-	raw := s.Raw
-	if raw == "" {
-		raw = "https://raw.githubusercontent.com"
-	}
-	return s.get(ctx, fmt.Sprintf("%s/%s/v%s/deploy/%s", strings.TrimRight(raw, "/"), s.repo(), version, name), maxFileBytes)
+	return s.get(ctx, fmt.Sprintf("%s/%s/v%s/deploy/%s", s.raw(), s.repo(), version, name), maxFileBytes)
 }
 
-const (
+// Adresses de GitHub par défaut. Ce sont des variables pour la même raison
+// que OfficialImage : le test avec un vrai Docker les remplace par
+// -ldflags -X pour viser un faux GitHub local ; une image publiée les garde.
+var (
 	defaultAPI  = "https://api.github.com"
 	defaultRepo = "forgelab-dev/lfa-forgenet"
-	// Bornes de lecture : la liste des releases et une fiche restent petites.
+	defaultRaw  = "https://raw.githubusercontent.com"
+)
+
+// Bornes de lecture : la liste des releases et une fiche restent petites.
+const (
 	maxListBytes = 2 << 20
 	maxFileBytes = 64 << 10
 )
@@ -65,6 +68,13 @@ func (s Source) api() string {
 		return strings.TrimRight(s.API, "/")
 	}
 	return defaultAPI
+}
+
+func (s Source) raw() string {
+	if s.Raw != "" {
+		return strings.TrimRight(s.Raw, "/")
+	}
+	return strings.TrimRight(defaultRaw, "/")
 }
 
 func (s Source) repo() string {
@@ -139,7 +149,7 @@ func (s Source) getJSON(ctx context.Context, u string, into any) error {
 // fournissent leur propre API locale) et borne la taille lue.
 func (s Source) get(ctx context.Context, raw string, limit int64) ([]byte, error) {
 	u, err := url.Parse(raw)
-	local := strings.HasPrefix(raw, s.api()) || (s.Raw != "" && strings.HasPrefix(raw, s.Raw))
+	local := strings.HasPrefix(raw, s.api()) || strings.HasPrefix(raw, s.raw())
 	if err != nil || (u.Scheme != "https" && !local) {
 		return nil, fmt.Errorf("adresse refusée : %q", raw)
 	}
