@@ -8,14 +8,12 @@ import (
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	grpcHealth "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
 
 	"github.com/forgelab-dev/lfa-forgenet/internal/audit"
 	"github.com/forgelab-dev/lfa-forgenet/internal/store"
-	forgenetv1 "github.com/forgelab-dev/lfa-forgenet/pkg/gen/forgenet/v1"
 )
 
 // Policy décrit qui peut appeler chaque méthode gRPC (nom complet,
@@ -29,43 +27,22 @@ type Policy struct {
 	MinRole map[string]store.Role
 }
 
-// DefaultPolicy est la politique du serveur : seules les sondes de santé,
-// l'ouverture de session, les liens à usage unique (leur jeton tient lieu
-// d'authentification) et « mot de passe oublié » (ADR-0014) sont publics. Les membres consultent ; agir sur
-// un conteneur (démarrer, arrêter, redémarrer) reste réservé aux admins, par
-// défaut.
+// DefaultPolicy est la politique du serveur, tirée du tableau unique des
+// niveaux (access.go). Une méthode absente du tableau est réservée aux
+// administrateurs.
 func DefaultPolicy() Policy {
-	return Policy{
-		Public: map[string]bool{
-			grpcHealth.Health_Check_FullMethodName:                     true,
-			grpcHealth.Health_Watch_FullMethodName:                     true,
-			forgenetv1.AuthService_Login_FullMethodName:                true,
-			forgenetv1.AuthService_InspectAccessLink_FullMethodName:    true,
-			forgenetv1.AuthService_RedeemAccessLink_FullMethodName:     true,
-			forgenetv1.AuthService_GetLoginOptions_FullMethodName:      true,
-			forgenetv1.AuthService_RequestPasswordReset_FullMethodName: true,
-		},
-		MinRole: map[string]store.Role{
-			forgenetv1.AuthService_Logout_FullMethodName:         store.RoleMember,
-			forgenetv1.AuthService_GetCurrentUser_FullMethodName: store.RoleMember,
-			// Chacun change son propre mot de passe, quel que soit son rôle.
-			forgenetv1.AuthService_ChangePassword_FullMethodName:           store.RoleMember,
-			forgenetv1.AuthService_ChangeEmail_FullMethodName:              store.RoleMember,
-			forgenetv1.ContainerService_ListContainers_FullMethodName:      store.RoleMember,
-			forgenetv1.ContainerService_GetContainer_FullMethodName:        store.RoleMember,
-			forgenetv1.ContainerService_StreamContainerLogs_FullMethodName: store.RoleMember,
-			// Les domaines ne portent aucun secret : les membres les voient
-			// comme ils voient les conteneurs ; les modifier reste réservé aux
-			// administrateurs (ADR-0008).
-			forgenetv1.DomainService_ListDomains_FullMethodName: store.RoleMember,
-			// Les mesures sont ouvertes aux membres, comme leurs flux WebSocket
-			// (ADR-0005, ADR-0010).
-			forgenetv1.MetricsService_GetSystemMetrics_FullMethodName:      store.RoleMember,
-			forgenetv1.MetricsService_QuerySystemMetrics_FullMethodName:    store.RoleMember,
-			forgenetv1.MetricsService_GetContainerMetrics_FullMethodName:   store.RoleMember,
-			forgenetv1.MetricsService_QueryContainerMetrics_FullMethodName: store.RoleMember,
-		},
+	p := Policy{Public: map[string]bool{}, MinRole: map[string]store.Role{}}
+	for name, level := range access {
+		switch level {
+		case LevelPublic:
+			p.Public[name] = true
+		case LevelMember:
+			p.MinRole[name] = store.RoleMember
+		case LevelAdmin:
+			// Le défaut : rien à noter.
+		}
 	}
+	return p
 }
 
 func (p Policy) requiredRole(method string) store.Role {
