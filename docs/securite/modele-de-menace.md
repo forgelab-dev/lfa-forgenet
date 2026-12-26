@@ -108,7 +108,7 @@ Il a le pouvoir de root sur le serveur (voir plus haut). Ce qui en limite les d�
 | Menace | Protection | Où |
 |---|---|---|
 | Agir sans laisser de trace | les actions d'administration (déploiements, domaines, conteneurs, comptes, réglages, mises à jour) sont inscrites au journal d'audit, sans secret | [`internal/audit`](../../internal/audit/auditor.go) |
-| Voler un compte administrateur par son seul mot de passe | **pas encore** : pas de second facteur | aucune issue (voir « Écarts » plus bas) |
+| Voler un compte administrateur par son seul mot de passe | **pas encore** : pas de second facteur | #227 |
 
 ### 4. Une application déployée malveillante
 
@@ -133,7 +133,7 @@ Il a le pouvoir de root sur le serveur (voir plus haut). Ce qui en limite les d�
 | Menace | Protection | Où |
 |---|---|---|
 | Installer une image modifiée | le serveur lit la fiche de la release sur l'API GitHub en HTTPS et tire l'image par son **empreinte**, pas par une étiquette déplaçable ; les fichiers d'installation sont comparés à leur empreinte | [ADR-0011](../decisions/0011-mise-a-jour-depuis-le-dashboard.md), [`internal/update`](../../internal/update/release.go) |
-| Publier une image non signée | la CI signe chaque image avec cosign, et la signature se vérifie par la commande de [`docs/RELEASING.md`](../RELEASING.md) ; **le serveur ne la vérifie pas encore lui-même** : il fait confiance à la fiche servie par GitHub | aucune issue (voir « Écarts ») |
+| Publier une image non signée | la CI signe chaque image avec cosign, et la signature se vérifie par la commande de [`docs/RELEASING.md`](../RELEASING.md) ; **le serveur ne la vérifie pas encore lui-même** : il fait confiance à la fiche servie par GitHub | #228 |
 | Embarquer une dépendance vulnérable | `govulncheck` bloque une pull request dont le code atteint une faille connue ; les alertes Dependabot du dépôt sont actives | [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) |
 | Casser le serveur par une mise à jour | sauvegarde avant, contrôle de santé après, retour automatique à la version d'avant en cas d'échec ; un test de panne avec un vrai Docker est **en cours** | [ADR-0011](../decisions/0011-mise-a-jour-depuis-le-dashboard.md), #210 |
 
