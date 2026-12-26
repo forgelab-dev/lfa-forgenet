@@ -18,6 +18,7 @@ import (
 
 	"github.com/forgelab-dev/lfa-forgenet/internal/audit"
 	"github.com/forgelab-dev/lfa-forgenet/internal/auth"
+	"github.com/forgelab-dev/lfa-forgenet/internal/backup"
 	"github.com/forgelab-dev/lfa-forgenet/internal/config"
 	"github.com/forgelab-dev/lfa-forgenet/internal/deploy"
 	"github.com/forgelab-dev/lfa-forgenet/internal/domains"
@@ -86,6 +87,9 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	}
 	if len(args) > 0 && args[0] == "telemetry" {
 		return runTelemetry(ctx, args[1:], stdout)
+	}
+	if len(args) > 0 && args[0] == "secrets" {
+		return runSecrets(ctx, args[1:], stdin, stdout)
 	}
 
 	flags := flag.NewFlagSet("forgenet-server", flag.ContinueOnError)
@@ -335,6 +339,9 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 	// Rebranche les bases sur leur réseau interne au démarrage, et retire le
 	// réseau d'une stack disparue (ADR-0018).
 	servers = append(servers, server{name: "réseaux des services", transport: serviceNetworks})
+	// Libère au démarrage une application restée figée par une sauvegarde
+	// interrompue, et à l'arrêt celles figées en ce moment (ADR-0020).
+	servers = append(servers, server{name: "pauses des sauvegardes", transport: backup.NewFreezer(engine, db.Backups(), logger)})
 
 	if err := serve(ctx, servers, healthService, cfg.Server, logger); err != nil {
 		logger.Error().Err(err).Msg("arrêt du serveur suite à une défaillance")

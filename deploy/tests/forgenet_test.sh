@@ -174,6 +174,13 @@ FAKE_UID=1000 check "backups sans root" 1 "demande root" -- backups
 
 check "restore" 0 "install.sh --dir $WORK/install --restore 20261116-121202-0.4.0" -- restore 20261116-121202-0.4.0
 check "restore sans dossier" 1 "usage : sudo forgenet restore" -- restore
+
+# Rotation de la clé des secrets (#209) : confiée à install.sh, en root.
+check "secrets rotate" 0 "install.sh --dir $WORK/install --rotate-secret-key" -- secrets rotate
+check "secrets sans action" 1 "usage : sudo forgenet secrets rotate" -- secrets
+check "secrets, action inconnue" 1 "usage : sudo forgenet secrets rotate" -- secrets show
+FAKE_UID=1000 check "secrets rotate sans root" 1 "demande root" -- secrets rotate
+check "help cite la rotation" 0 "secrets rotate" -- help
 check "restore avec option" 1 "usage : sudo forgenet restore" -- restore --tout
 FAKE_UID=1000 check "restore sans root" 1 "demande root" -- restore 20261116-121202-0.4.0
 mv "$WORK/install/install.sh" "$WORK/install.sh.de-cote"
