@@ -249,12 +249,81 @@ check "serveur d'avant la commande : --telemetry on prévient et continue" \
 PANNE=1 stats --telemetry on
 check "activation refusée : l'installation continue" "$(seen 'base verrouillée'):$(seen '/!\\.*non réglées'):$(seen SUITE)" "1:1:1"
 
+# --- Rotation de la clé des secrets (#209) ----------------------------------
+
+OLD_KEY=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+NEW_KEY=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+
+# rotation lance rotate_secret_key avec des doublures : docker note ses
+# appels et, pour « run », l'entrée standard reçue ; il échoue si
+# ROTATION_ECHOUE=1. La sauvegarde, compose et le démarrage sont notés.
+rotation() {
+	rm -f "$WORK/appels" "$WORK/stdin"
+	# shellcheck disable=SC2016
+	FORGENET_INSTALL_LIB=1 FORGENET_DIR="$WORK/install" APPELS="$WORK/appels" STDIN="$WORK/stdin" \
+		setsid -w bash -c '. "$0" && id() { echo 0; } && docker() {
+			printf "docker %s\n" "$*" >>"$APPELS"
+			case "$1" in
+			inspect) case "$*" in *Mounts*) echo forgenet_data ;; *) echo ghcr.io/forgelab-dev/forgenet-server:0.18.0 ;; esac ;;
+			run) cat >"$STDIN"; [ "${ROTATION_ECHOUE:-0}" != 1 ] || { echo "rotation abandonnée, aucun secret n'"'"'a changé" >&2; return 1; } ;;
+			esac
+		} && backup_installed() { echo "sauvegarde $*" >>"$APPELS"; } \
+		  && compose() { echo "compose $*" >>"$APPELS"; } \
+		  && start_stack() { echo "démarrage" >>"$APPELS"; } \
+		  && new_secret_key() { echo '"$NEW_KEY"'; } \
+		  && rotate_secret_key' "$SCRIPT" </dev/null >"$WORK/out" 2>&1
+}
+called() { grep -c -- "$1" "$WORK/appels"; }
+order() { grep -n -- "$1" "$WORK/appels" | head -n 1 | cut -d: -f1; }
+
+printf 'FORGENET_VERSION=0.18.0\nFORGENET_SECRET_KEY=%s\n' "$OLD_KEY" >"$WORK/install/.env"
+rotation
+check "rotation : nouvelle clé dans .env" "$(value FORGENET_SECRET_KEY)" "$NEW_KEY"
+check "rotation : ancienne clé retirée" "$(grep -c FORGENET_SECRET_KEY_PREVIOUS "$WORK/install/.env")" "0"
+check "rotation : sauvegarde avant tout changement" "$([ "$(order sauvegarde)" -lt "$(order 'compose stop server')" ] && echo oui)" "oui"
+check "rotation : serveur arrêté avant le rechiffrement" "$([ "$(order 'compose stop server')" -lt "$(order 'docker run')" ] && echo oui)" "oui"
+check "rotation : puis redémarré" "$(called démarrage)" "1"
+check "rotation : les clés par l'entrée standard" "$(cat "$WORK/stdin")" "$(printf '%s\n%s' "$OLD_KEY" "$NEW_KEY")"
+check "rotation : jamais en argument" "$(grep -c -e "$OLD_KEY" -e "$NEW_KEY" "$WORK/appels")" "0"
+check "rotation : jamais affichées" "$(grep -c -e "$OLD_KEY" -e "$NEW_KEY" "$WORK/out")" "0"
+check "rotation : volume de données seul, sans réseau ni capacité" \
+	"$(called 'docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges -v forgenet_data:/var/lib/forgenet ghcr.io/forgelab-dev/forgenet-server:0.18.0 secrets rotate')" "1"
+check ".env en 0600 après la rotation" "$(stat -c %a "$WORK/install/.env")" "600"
+check "rotation : la version reste" "$(value FORGENET_VERSION)" "0.18.0"
+
+# Échec du rechiffrement : le serveur repart avec les deux clés, rien n'est perdu.
+printf 'FORGENET_SECRET_KEY=%s\n' "$OLD_KEY" >"$WORK/install/.env"
+ROTATION_ECHOUE=1 rotation
+check "échec : les deux clés restent" "$(value FORGENET_SECRET_KEY):$(value FORGENET_SECRET_KEY_PREVIOUS)" "$NEW_KEY:$OLD_KEY"
+check "échec : le serveur redémarre quand même" "$(called démarrage)" "1"
+check "échec : la cause est dite" "$(seen 'aucun secret n.a changé')" "2"
+
+# Reprise : la rotation interrompue est refaite avec les mêmes clés, sans
+# nouvelle sauvegarde ni nouvelle clé.
+rotation
+check "reprise : mêmes clés" "$(cat "$WORK/stdin")" "$(printf '%s\n%s' "$OLD_KEY" "$NEW_KEY")"
+check "reprise : pas de nouvelle sauvegarde" "$(called sauvegarde)" "0"
+check "reprise : ancienne clé retirée" "$(value FORGENET_SECRET_KEY):$(grep -c FORGENET_SECRET_KEY_PREVIOUS "$WORK/install/.env")" "$NEW_KEY:0"
+
+# Arrêt entre les deux écritures de .env : l'ancienne clé est gardée, mais la
+# nouvelle n'a pas été écrite. Rien n'a été rechiffré : la reprise tire la
+# nouvelle clé au lieu de s'arrêter sur « clés identiques ».
+printf 'FORGENET_SECRET_KEY_PREVIOUS=%s\nFORGENET_SECRET_KEY=%s\n' "$OLD_KEY" "$OLD_KEY" >"$WORK/install/.env"
+rotation
+check "arrêt entre les deux écritures : nouvelle clé tirée" "$(cat "$WORK/stdin")" "$(printf '%s\n%s' "$OLD_KEY" "$NEW_KEY")"
+check "arrêt entre les deux écritures : rotation finie" "$(value FORGENET_SECRET_KEY):$(grep -c FORGENET_SECRET_KEY_PREVIOUS "$WORK/install/.env")" "$NEW_KEY:0"
+
+printf 'FORGENET_VERSION=0.18.0\n' >"$WORK/install/.env"
+rotation
+check "sans clé : refus" "$(seen 'aucune clé des secrets'):$([ -e "$WORK/appels" ] && echo appels || echo rien)" "1:rien"
+
 # refus lance le script avec des options qui doivent l'arrêter avant tout.
 refus() { FORGENET_INSTALL_LIB=1 bash "$SCRIPT" "$@" </dev/null >"$WORK/out" 2>&1 && echo accepté || echo refusé; }
 check "--telemetry peut-être" "$(refus --telemetry peut-être):$(seen 'on ou off')" "refusé:1"
 check "--telemetry vide" "$(refus --telemetry ''):$(seen 'on ou off')" "refusé:1"
 check "--telemetry avec --update" "$(refus --update --telemetry on):$(seen 'Réglages')" "refusé:1"
 check "--telemetry avec --restore" "$(refus --restore hier --telemetry on):$(seen 'Réglages')" "refusé:1"
+check "--rotate-secret-key avec --update" "$(refus --rotate-secret-key --update):$(seen 'une opération à la fois')" "refusé:1"
 check "FORGENET_TELEMETRY vide : comme absente" "$(FORGENET_TELEMETRY='' refus --update)" "accepté"
 
 printf '\n%d vérifications, %d en échec\n' "$((pass + fail))" "$fail"

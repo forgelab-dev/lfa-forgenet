@@ -445,3 +445,22 @@ func TestLoad_SecretsKey(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "secrets.key")
 }
+
+// La clé précédente ne sert que pendant une rotation (#209).
+func TestLoad_SecretsPreviousKey(t *testing.T) {
+	t.Setenv("FORGENET_SECRETS_KEY", strings.Repeat("0f", 32))
+	t.Setenv("FORGENET_SECRETS_PREVIOUS_KEY", strings.Repeat("a1", 32))
+	cfg, err := config.Load("")
+	require.NoError(t, err)
+	assert.Equal(t, strings.Repeat("a1", 32), cfg.Secrets.PreviousKey)
+
+	t.Setenv("FORGENET_SECRETS_PREVIOUS_KEY", "trop-courte")
+	_, err = config.Load("")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "secrets.previous_key")
+
+	t.Setenv("FORGENET_SECRETS_KEY", "")
+	t.Setenv("FORGENET_SECRETS_PREVIOUS_KEY", strings.Repeat("a1", 32))
+	_, err = config.Load("")
+	require.Error(t, err, "une clé précédente sans clé du serveur")
+}
