@@ -2,8 +2,8 @@ name: Release
 
 # À chaque fusion sur main, release-please ouvre ou met à jour la PR de version
 # (CHANGELOG tiré des Conventional Commits). Fusionner cette PR crée le tag
-# vX.Y.Z et la release GitHub ; l'image du serveur est alors construite pour
-# amd64 et arm64, publiée sur ghcr.io, signée par cosign et accompagnée de sa
+# vX.Y.Z et la release GitHub ; la mise à jour est alors essayée avec un vrai
+# Docker (#210), puis l'image du serveur est construite pour amd64 et arm64, publiée sur ghcr.io, signée par cosign et accompagnée de sa
 # provenance et de son SBOM. Voir docs/RELEASING.md.
 #
 # Les actions sont épinglées par empreinte de commit (version en commentaire) :
@@ -39,8 +39,30 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  image:
+  # La pull request de release est ouverte avec le jeton du workflow, et GitHub
+  # ne lance aucun workflow pour elle : le test de mise à jour (#210) tourne donc
+  # ici, sur le tag, avant toute publication. S'il échoue, ni image ni fiche :
+  # les installations ignorent une release sans fiche (internal/update).
+  maj:
+    name: Mise à jour avec un vrai Docker
     needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout du tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag }}
+          persist-credentials: false
+
+      - name: Installer, rater, réussir, restaurer
+        run: sudo FORGENET_E2E=1 bash deploy/tests/maj_vrai_docker.sh
+
+  image:
+    needs: [release-please, maj]
     if: needs.release-please.outputs.created == 'true'
     runs-on: ubuntu-latest
     permissions:
