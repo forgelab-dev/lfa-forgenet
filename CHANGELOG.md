@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.18.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.17.0...v0.18.0) (2026-12-26)
+
+
+### Fonctionnalités
+
+* **backup:** figer une application et garantir qu'elle repart ([9ae9a2e](https://github.com/forgelab-dev/lfa-forgenet/commit/9ae9a2e88b014bb826a71ea2cda107347a31c867)), closes [#192](https://github.com/forgelab-dev/lfa-forgenet/issues/192)
+* **backup:** lancer restic dans un conteneur jetable ([5bb2329](https://github.com/forgelab-dev/lfa-forgenet/commit/5bb2329f5c42849e5cba8bbf128e5d789574fc45)), closes [#191](https://github.com/forgelab-dev/lfa-forgenet/issues/191)
+* **deploy:** sudo forgenet secrets rotate ([c822f81](https://github.com/forgelab-dev/lfa-forgenet/commit/c822f81a3e531747e54a9c98a5b971ee48018e45)), closes [#209](https://github.com/forgelab-dev/lfa-forgenet/issues/209)
+* **docker:** figer et libérer les conteneurs d'une stack ([f6bba37](https://github.com/forgelab-dev/lfa-forgenet/commit/f6bba37bbdb097c297649fffd0e65b0b89e799c7)), closes [#192](https://github.com/forgelab-dev/lfa-forgenet/issues/192)
+* **sealed:** ouvrir avec la clé précédente pendant une rotation ([1c100fb](https://github.com/forgelab-dev/lfa-forgenet/commit/1c100fb73078c5eb1721524208c835c982d23123)), closes [#209](https://github.com/forgelab-dev/lfa-forgenet/issues/209)
+* **server:** forgenet-server secrets rotate ([28fe549](https://github.com/forgelab-dev/lfa-forgenet/commit/28fe549fbab7133b84e456f2bb3776340efdd177)), closes [#209](https://github.com/forgelab-dev/lfa-forgenet/issues/209)
+* **server:** libérer au démarrage les applications restées figées ([c8d8de4](https://github.com/forgelab-dev/lfa-forgenet/commit/c8d8de41e70caa3855fdebe905019769e3c4882f)), closes [#192](https://github.com/forgelab-dev/lfa-forgenet/issues/192)
+* **store:** noter les pauses et leur durée maximale par application ([cb421e3](https://github.com/forgelab-dev/lfa-forgenet/commit/cb421e30c78e7eb227e1085491a6f1a7c594e09a)), closes [#192](https://github.com/forgelab-dev/lfa-forgenet/issues/192)
+* **store:** rechiffrer tous les secrets en une transaction ([9401ae5](https://github.com/forgelab-dev/lfa-forgenet/commit/9401ae57017b6c1831f17e9505bed96c5e9ee934)), closes [#209](https://github.com/forgelab-dev/lfa-forgenet/issues/209)
+* **web:** la description de Surveillance suit le mode économe ([c8fe804](https://github.com/forgelab-dev/lfa-forgenet/commit/c8fe80433d8abdf09ba968774d8684ba9cbdbe76))
+* **web:** mode économe sur l'écran Surveillance ([b37ae4e](https://github.com/forgelab-dev/lfa-forgenet/commit/b37ae4ecdb10b627a0671d95db7630e164a4c4c8))
+* **web:** proposer le mode économe quand la liaison se coupe souvent ([977b235](https://github.com/forgelab-dev/lfa-forgenet/commit/977b2351f8532f9e2f96c5d33fa018ad6a315845))
+* **web:** relève espacée au lieu du direct, pour le mode économe ([030894f](https://github.com/forgelab-dev/lfa-forgenet/commit/030894fd161e326cb3ec3d586e36310eb74431c1))
+
+
+### Corrections
+
+* **auth:** ouvrir les flux de mesures gRPC aux membres ([5402811](https://github.com/forgelab-dev/lfa-forgenet/commit/5402811ee6b1350e5a6aa5e3e1ad9d43eb8ac1d0)), closes [#208](https://github.com/forgelab-dev/lfa-forgenet/issues/208)
+* **backup:** durcir le profil seccomp du conteneur jetable ([003e203](https://github.com/forgelab-dev/lfa-forgenet/commit/003e20324a5d563f6e9d8263290f1fc0d3fffdd7))
+* **backup:** libérer toute l'application quand une pause échoue en route ([afe575f](https://github.com/forgelab-dev/lfa-forgenet/commit/afe575f0f831d14b33c8c030597e7d271d4ff182))
+* **backup:** pas de pause défaite par un arrêt ou une libération concurrents ([9057302](https://github.com/forgelab-dev/lfa-forgenet/commit/9057302e848a9b6107f864bf1e9e237634959086))
+* **backup:** relancer la libération en arrière-plan après une reprise ratée ([db7cea1](https://github.com/forgelab-dev/lfa-forgenet/commit/db7cea1c77d1e4b53e7410deab508aa2691f2ce0))
+* **install:** reprendre une rotation arrêtée avant la nouvelle clé ([acb9c51](https://github.com/forgelab-dev/lfa-forgenet/commit/acb9c511d488f9890130057f85d38cb50e62cd3b))
+* **web:** « 1 conteneur actif », pas « 1 conteneurs actifs » ([b0cfe8a](https://github.com/forgelab-dev/lfa-forgenet/commit/b0cfe8a0e6d42da1487be8e5d335e7ab174ce893))
+* **web:** une relève du mode économe abandonne au bout de 30 s ([2d88a80](https://github.com/forgelab-dev/lfa-forgenet/commit/2d88a80cfab9bf1a56a576f043ea29a49eeb7d8e))
+
+
+### Refactorisation
+
+* **auth:** un tableau unique des niveaux d'accès ([07bcb21](https://github.com/forgelab-dev/lfa-forgenet/commit/07bcb21fcd5fd9b7928056c34e38781cbfe8a4c0)), closes [#208](https://github.com/forgelab-dev/lfa-forgenet/issues/208)
+* **update:** adresses de GitHub et image officielle réglables à la construction ([db897d8](https://github.com/forgelab-dev/lfa-forgenet/commit/db897d8363cc9b5009136c3678be59467de41092))
+
 ## [0.17.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.16.0...v0.17.0) (2026-12-17)
 
 
