@@ -66,6 +66,51 @@ describe('usePolled', () => {
     expect(result.current.status).toMatchObject({ state: 'economy', at });
   });
 
+  it.each([
+    // Comme readSocket : une annulation résout la promesse sans erreur.
+    ['un flux muet', 'resolve'],
+    // Comme un appel Connect : une annulation rejette la promesse.
+    ['un appel sans réponse', 'reject'],
+  ] as const)(
+    'abandonne %s au bout du délai, au lieu de figer « Actualiser »',
+    async (_, onAbort) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const load = vi.fn(
+        (signal: AbortSignal) =>
+          new Promise<void>((resolve, reject) => {
+            signal.addEventListener('abort', () =>
+              onAbort === 'resolve' ? resolve() : reject(new Error('annulé'))
+            );
+          })
+      );
+      const { result } = renderHook(() => usePolled(load, true, 60_000, 30_000));
+      await waitFor(() => expect(result.current.status).toMatchObject({ loading: true }));
+
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+      expect(result.current.status).toMatchObject({
+        state: 'economy',
+        loading: false,
+        error: 'pas de réponse du serveur',
+        at: undefined,
+      });
+
+      act(() => result.current.refresh());
+      await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
+    }
+  );
+
+  it('garde la relève suivante prévue après un délai dépassé', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const load = vi.fn(
+      (signal: AbortSignal) =>
+        new Promise<void>((resolve) => signal.addEventListener('abort', () => resolve()))
+    );
+    renderHook(() => usePolled(load, true, 60_000, 30_000));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    await act(async () => vi.advanceTimersByTimeAsync(30_000 + 60_000));
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
   it('ne relit rien quand il est coupé', async () => {
     const load = vi.fn(() => Promise.resolve());
     renderHook(() => usePolled(load, false, 60_000));
