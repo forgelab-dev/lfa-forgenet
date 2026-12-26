@@ -2,8 +2,10 @@ package backup_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -48,6 +50,7 @@ func validJob() backup.Job {
 		Work:       "/opt/forgenet/sauvegardes-travail",
 		Volumes:    []string{"forgenet-app1_data", "forgenet-app1_db"},
 		Args:       []string{"backup", "/sources"},
+		Seccomp:    "/tmp/forgenet-seccomp-test.json",
 	}
 }
 
@@ -62,6 +65,7 @@ func TestDockerArgs_ConteneurSansDroitsEnTrop(t *testing.T) {
 		"--cap-drop", "ALL",
 		"--cap-add", "DAC_READ_SEARCH",
 		"--security-opt", "no-new-privileges",
+		"--security-opt", "seccomp=/tmp/forgenet-seccomp-test.json",
 		"--network", "none",
 		"--read-only",
 		"--entrypoint", "/usr/bin/restic",
@@ -102,6 +106,8 @@ func TestDockerArgs_Refus(t *testing.T) {
 		"clé par fichier":             func(j *backup.Job) { j.Args = []string{"--password-file=/cle"} },
 		"clé par commande":            func(j *backup.Job) { j.Args = []string{"--password-command", "cat /cle"} },
 		"dépôt sans clé":              func(j *backup.Job) { j.Args = []string{"init", "--insecure-no-password"} },
+		"sans profil seccomp":         func(j *backup.Job) { j.Seccomp = "" },
+		"profil seccomp relatif":      func(j *backup.Job) { j.Seccomp = "seccomp.json" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -169,4 +175,56 @@ func TestRun_EchecSansAnnulationNeSupprimeRien(t *testing.T) {
 	_, err := backup.Run(context.Background(), d, validJob(), []byte("cle"))
 	require.Error(t, err)
 	require.Len(t, d.calls, 2, "--rm suffit quand restic s'arrête seul")
+}
+
+// Le profil est celui de Docker, moins la règle qui permet open_by_handle_at
+// avec DAC_READ_SEARCH.
+func TestSeccompProfile_SansOpenByHandleAt(t *testing.T) {
+	var profile struct {
+		DefaultAction string `json:"defaultAction"`
+		Syscalls      []struct {
+			Names  []string `json:"names"`
+			Action string   `json:"action"`
+		} `json:"syscalls"`
+	}
+	require.NoError(t, json.Unmarshal(backup.SeccompProfile(), &profile))
+	assert.Equal(t, "SCMP_ACT_ERRNO", profile.DefaultAction, "tout ce qui n'est pas permis est refusé")
+	allowed := map[string]bool{}
+	for _, rule := range profile.Syscalls {
+		for _, name := range rule.Names {
+			assert.NotEqual(t, "open_by_handle_at", name, "aucune règle ne doit nommer open_by_handle_at")
+			if rule.Action == "SCMP_ACT_ALLOW" {
+				allowed[name] = true
+			}
+		}
+	}
+	// Le reste du profil de Docker est là : restic doit pouvoir lire et écrire.
+	for _, name := range []string{"read", "write", "openat", "name_to_handle_at", "fsync"} {
+		assert.True(t, allowed[name], "%s doit rester permis", name)
+	}
+	assert.Len(t, profile.Syscalls, 36, "les 37 règles de Docker 29.9.3, moins une")
+}
+
+// Sans profil donné, Run écrit le sien pour la CLI docker, puis le retire.
+func TestRun_EcritLeProfilSeccompPuisLeRetire(t *testing.T) {
+	t.Setenv("TMPDIR", t.TempDir())
+	var file string
+	d := &fakeDocker{}
+	d.onRun = func() {
+		for _, a := range d.calls[len(d.calls)-1] {
+			if f, ok := strings.CutPrefix(a, "seccomp="); ok {
+				file = f
+			}
+		}
+		require.NotEmpty(t, file, "--security-opt seccomp= manquant")
+		got, err := os.ReadFile(file)
+		require.NoError(t, err)
+		assert.Equal(t, backup.SeccompProfile(), got)
+	}
+	j := validJob()
+	j.Seccomp = ""
+	_, err := backup.Run(context.Background(), d, j, []byte("cle"))
+	require.NoError(t, err)
+	require.NotEmpty(t, file)
+	assert.NoFileExists(t, file, "le profil est retiré après le lancement")
 }
