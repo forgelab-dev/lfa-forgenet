@@ -114,6 +114,8 @@ docs/contributing-guide
 
 **Ce qu'on regarde en revue** — que le comportement soit correct et testé, que le code reste lisible par quelqu'un qui découvre le fichier, et que la PR fasse une seule chose. Une PR qui corrige un bug *et* reformate 40 fichiers est très difficile à relire : séparez-les.
 
+**Sécurité en revue** — le [modèle de menace](docs/securite/modele-de-menace.md) dit ce que ForgeNet protège et comment. Une PR qui ajoute, retire ou affaiblit une de ces protections le dit dans sa description et met le document à jour.
+
 Les Pull Requests nécessitent une revue et une CI verte avant merge sur `main`.
 
 ## Conventions de commit
