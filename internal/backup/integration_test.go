@@ -100,7 +100,7 @@ func TestRun_RealDocker(t *testing.T) {
 		"-c", "printf donnee-privee > /d/secret && chown 999:999 /d/secret && chmod 600 /d/secret")
 
 	const key = "cle-d-essai-qui-ne-doit-pas-fuir"
-	job := backup.Job{Name: name, Image: image, Repository: repo, Work: work}
+	job := backup.Job{Name: name, Image: image, Repository: repo, Work: work, Seccomp: seccompFile(t)}
 	d := backup.CLI{}
 
 	// init attend la clé sur l'entrée standard : le conteneur tourne, on
@@ -127,6 +127,7 @@ func TestRun_RealDocker(t *testing.T) {
 	assert.False(t, info.HostConfig.Privileged)
 	assert.True(t, info.HostConfig.ReadonlyRootfs)
 	assert.Contains(t, info.HostConfig.SecurityOpt, "no-new-privileges")
+	assertSeccomp(t, info.HostConfig.SecurityOpt)
 	for _, m := range info.Mounts {
 		assert.NotContains(t, m.Source, "docker.sock", "jamais le socket Docker")
 		assert.NotContains(t, m.Destination, "docker.sock", "jamais le socket Docker")
@@ -192,6 +193,104 @@ func TestRun_RealDocker_VolumeIntrouvable(t *testing.T) {
 	require.ErrorIs(t, err, backup.ErrVolumeMissing)
 	err = exec.CommandContext(ctx, "docker", "volume", "inspect", volume).Run()
 	assert.Error(t, err, "aucun volume créé")
+}
+
+// TestRun_RealDocker_OpenByHandleAtRefuse lance, avec les droits exacts du
+// conteneur jetable, un programme qui essaie open_by_handle_at sur le dossier
+// du dépôt : notre profil seccomp le refuse. Contre-épreuve : sans ce profil,
+// Docker le permet à un conteneur qui a DAC_READ_SEARCH.
+func TestRun_RealDocker_OpenByHandleAtRefuse(t *testing.T) {
+	if testing.Short() {
+		t.Skip("test d'intégration Docker sauté avec -short")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	if err := exec.CommandContext(ctx, "docker", "info").Run(); err != nil {
+		t.Skipf("démon Docker indisponible : %v", err)
+	}
+	image := resticImage(t)
+	dockerCLI(ctx, t, "pull", "--quiet", image)
+
+	// Statique, pour tourner dans l'image de restic.
+	helper := filepath.Join(t.TempDir(), "handleat")
+	build := exec.CommandContext(ctx, "go", "build", "-o", helper, "./testdata/handleat")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	out, err := build.CombinedOutput()
+	require.NoError(t, err, "compilation du programme d'essai : %s", out)
+
+	parent := t.TempDir()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		_ = exec.CommandContext(ctx, "docker", "run", "--rm", "--user", "0:0", "--volume", parent+":/p",
+			"--entrypoint", "sh", image, "-c", "rm -rf /p/depot /p/travail").Run()
+	})
+	job := backup.Job{
+		Name:  "fn-it-handle-" + strings.ToLower(strings.TrimPrefix(ids.New("t"), "t_")),
+		Image: image, Repository: filepath.Join(parent, "depot"), Work: filepath.Join(parent, "travail"),
+		Args: []string{"snapshots"}, Seccomp: seccompFile(t),
+	}
+
+	run := func(args []string) string {
+		cmd := exec.CommandContext(ctx, "docker", args...)
+		out, _ := cmd.CombinedOutput()
+		return strings.TrimSpace(string(out))
+	}
+	args := withHelper(t, mustArgs(t, job), helper, image)
+	assert.Equal(t, "refusé", run(args), "open_by_handle_at doit être refusé dans le conteneur jetable")
+
+	var withoutProfile []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--security-opt" && strings.HasPrefix(args[i+1], "seccomp=") {
+			i++
+			continue
+		}
+		withoutProfile = append(withoutProfile, args[i])
+	}
+	// Seulement notée : si Docker refusait un jour l'appel par défaut, notre
+	// profil resterait juste.
+	t.Logf("contre-épreuve, avec le profil par défaut de Docker : open_by_handle_at %s", run(withoutProfile))
+}
+
+// withHelper remplace restic par le programme d'essai, monté en lecture seule.
+func withHelper(t *testing.T, args []string, helper, image string) []string {
+	t.Helper()
+	var out []string
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--entrypoint":
+			out = append(out, "--entrypoint", "/essai")
+			i++
+		case image:
+			out = append(out, "--volume", helper+":/essai:ro", image)
+		default:
+			out = append(out, args[i])
+		}
+	}
+	require.Contains(t, out, "/essai")
+	return out
+}
+
+// seccompFile écrit le profil du conteneur jetable pour la CLI docker.
+func seccompFile(t *testing.T) string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "seccomp.json")
+	require.NoError(t, os.WriteFile(file, backup.SeccompProfile(), 0o600))
+	return file
+}
+
+// assertSeccomp vérifie que le conteneur tourne avec notre profil : Docker
+// garde dans SecurityOpt le contenu du profil reçu.
+func assertSeccomp(t *testing.T, opts []string) {
+	t.Helper()
+	for _, o := range opts {
+		if profile, ok := strings.CutPrefix(o, "seccomp="); ok {
+			assert.NotContains(t, profile, "open_by_handle_at", "le profil appliqué ne permet pas open_by_handle_at")
+			assert.Contains(t, profile, "SCMP_ACT_ERRNO")
+			return
+		}
+	}
+	t.Errorf("aucun profil seccomp dans SecurityOpt : %v", opts)
 }
 
 func mustArgs(t *testing.T, j backup.Job) []string {

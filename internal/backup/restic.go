@@ -4,16 +4,19 @@
 // Le serveur n'a accès à aucun volume d'application, et ne doit pas en avoir :
 // chaque opération passe par un conteneur qui ne voit que les volumes d'une
 // application, en lecture seule, sans réseau, sans socket Docker et sans autre
-// capacité que DAC_READ_SEARCH. La clé du dépôt arrive par l'entrée standard,
+// capacité que DAC_READ_SEARCH, avec un profil seccomp plus strict que celui
+// de Docker (seccomp.json). La clé du dépôt arrive par l'entrée standard,
 // jamais par l'environnement ni par les arguments, que `docker inspect` affiche.
 package backup
 
 import (
 	"bytes"
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path"
 	"regexp"
@@ -50,6 +53,20 @@ var (
 	ErrVolumeMissing = errors.New("volume introuvable")
 )
 
+// seccompProfile est le profil seccomp par défaut de Docker (moby/profiles
+// seccomp v0.2.4, celui de Docker 29.9.3), moins une règle : celle qui permet
+// open_by_handle_at aux conteneurs qui ont DAC_READ_SEARCH. Cet appel ouvre un
+// fichier par son identifiant plutôt que par son chemin, et restic n'en a pas
+// besoin : le conteneur ne garde que ce qui lui sert. Un diff avec
+// vendor/github.com/moby/profiles/seccomp/default.json de moby ne doit montrer
+// que cette règle.
+//
+//go:embed seccomp.json
+var seccompProfile []byte
+
+// SeccompProfile renvoie une copie du profil seccomp du conteneur jetable.
+func SeccompProfile() []byte { return bytes.Clone(seccompProfile) }
+
 // Docker lance la CLI docker. L'entrée standard peut être nulle.
 type Docker interface {
 	Run(ctx context.Context, stdin io.Reader, args ...string) (string, error)
@@ -71,6 +88,10 @@ type Job struct {
 	Volumes []string
 	// Args sont les arguments de restic, sans --repo ni option de clé.
 	Args []string
+	// Seccomp est le fichier du profil seccomp, en chemin absolu, lu par la
+	// CLI docker. Laissé vide, Run écrit SeccompProfile dans un fichier
+	// temporaire et le retire après.
+	Seccomp string
 }
 
 // Noms acceptés par Docker pour un conteneur ou un volume.
@@ -99,6 +120,7 @@ func (j Job) DockerArgs() ([]string, error) {
 		"--cap-drop", "ALL",
 		"--cap-add", "DAC_READ_SEARCH",
 		"--security-opt", "no-new-privileges",
+		"--security-opt", "seccomp=" + j.Seccomp,
 		"--network", "none",
 		"--read-only",
 		"--entrypoint", ResticPath,
@@ -135,6 +157,10 @@ func (j Job) validate() error {
 			return fmt.Errorf("%w : dossier %q (chemin absolu de l'hôte attendu)", ErrInvalidJob, dir)
 		}
 	}
+	// Sans profil, Docker appliquerait le sien, qui permet open_by_handle_at.
+	if !path.IsAbs(j.Seccomp) || path.Clean(j.Seccomp) != j.Seccomp {
+		return fmt.Errorf("%w : profil seccomp %q (chemin absolu attendu)", ErrInvalidJob, j.Seccomp)
+	}
 	if j.Repository == j.Work {
 		return fmt.Errorf("%w : le dépôt et le dossier de travail doivent être distincts", ErrInvalidJob)
 	}
@@ -168,6 +194,14 @@ func Run(ctx context.Context, d Docker, j Job, key []byte) (string, error) {
 	if len(key) == 0 || bytes.ContainsAny(key, "\r\n") {
 		return "", ErrInvalidKey
 	}
+	if j.Seccomp == "" {
+		file, err := writeSeccompProfile()
+		if err != nil {
+			return "", err
+		}
+		defer func() { _ = os.Remove(file) }()
+		j.Seccomp = file
+	}
 	args, err := j.DockerArgs()
 	if err != nil {
 		return "", err
@@ -186,6 +220,25 @@ func Run(ctx context.Context, d Docker, j Job, key []byte) (string, error) {
 		_, _ = d.Run(cleanup, nil, "rm", "--force", j.Name)
 	}
 	return out, err
+}
+
+// writeSeccompProfile écrit le profil dans le dossier temporaire du serveur
+// (un tmpfs dans le conteneur de ForgeNet) : la CLI docker lit le fichier et
+// en envoie le contenu au démon.
+func writeSeccompProfile() (string, error) {
+	f, err := os.CreateTemp("", "forgenet-seccomp-*.json")
+	if err != nil {
+		return "", fmt.Errorf("profil seccomp : %w", err)
+	}
+	_, werr := f.Write(seccompProfile)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("profil seccomp : %w", werr)
+	}
+	return f.Name(), nil
 }
 
 // CLI lance la CLI docker, sans shell.
