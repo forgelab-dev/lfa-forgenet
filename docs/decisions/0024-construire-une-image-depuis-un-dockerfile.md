@@ -62,6 +62,13 @@ Sur Docker 29.10.2 et buildx 0.39.1 :
   (`169.254.0.0/16`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, et leurs
   équivalents IPv6). Le coût est faible : quelques règles posées avec le
   builder, retirées avec lui.
+- **Sauf le résolveur DNS de l'hôte** : chez certains hébergeurs, il a lui-même
+  une adresse privée (`169.254.169.253` ou `10.0.0.2` chez AWS, par exemple), et
+  le blocage casserait toute résolution de nom pendant le build. Une règle posée
+  avant les refus laisse passer le port 53 (UDP et TCP) vers les seuls
+  résolveurs que Docker donne au builder, lus au moment de poser les règles. On
+  ne force pas un résolveur public : certains hébergeurs coupent le DNS sortant,
+  et les noms internes d'un registre privé ne se résoudraient plus.
 - **Les secrets de build** (jeton d'un registre privé, d'un dépôt de paquets)
   sont chiffrés en base comme les autres (ADR-0015) et passés par
   `--secret` de BuildKit, jamais par `--build-arg`, qui reste lisible dans
@@ -131,3 +138,6 @@ fait confiance à une image qu'on déploie.
 - Depuis un `RUN` : `169.254.169.254`, l'adresse du serveur sur son réseau local
   et une application déployée sont injoignables, un registre de paquets public
   répond.
+- Sur un hôte dont le résolveur a une adresse privée (`10.0.0.2`, par exemple) :
+  un `RUN` résout un nom public, et ne joint toujours rien d'autre sur cette
+  adresse que le port 53.
