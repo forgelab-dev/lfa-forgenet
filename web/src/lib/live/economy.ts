@@ -11,6 +11,13 @@ export const ECONOMY_KEY = 'forgenet:mode-econome';
 /** Rythme de la relève en mode économe. */
 export const ECONOMY_INTERVAL_MS = 60_000;
 
+/**
+ * Délai d'une relève : au-delà, elle est abandonnée et comptée comme ratée. Sur
+ * une liaison vraiment mauvaise, un flux peut s'ouvrir puis rester muet, ou un
+ * appel ne jamais répondre ; sans délai, « Actualiser » ne ferait plus rien.
+ */
+export const POLL_TIMEOUT_MS = 30_000;
+
 const listeners = new Set<() => void>();
 // Repli quand le stockage du navigateur est refusé.
 let memory: boolean | undefined;
