@@ -114,6 +114,8 @@ docs/contributing-guide
 
 **Ce qu'on regarde en revue** — que le comportement soit correct et testé, que le code reste lisible par quelqu'un qui découvre le fichier, et que la PR fasse une seule chose. Une PR qui corrige un bug *et* reformate 40 fichiers est très difficile à relire : séparez-les.
 
+**Sécurité en revue** — le [modèle de menace](docs/securite/modele-de-menace.md) dit ce que ForgeNet protège et comment. Une PR qui ajoute, retire ou affaiblit une de ces protections le dit dans sa description et met le document à jour.
+
 Les Pull Requests nécessitent une revue et une CI verte avant merge sur `main`.
 
 ## Conventions de commit
@@ -170,6 +172,7 @@ Pour modifier une API :
 1. Éditez le `.proto` correspondant dans `api/proto/forgenet/v1/`
 2. Lancez `task gen` — les trois clients sont régénérés
 3. Adaptez les appelants, committez le code généré avec le changement de contrat
+4. Classez chaque nouvelle méthode dans le tableau des accès ([`internal/auth/access.go`](internal/auth/access.go)) et dans [`docs/securite/droits.md`](docs/securite/droits.md) : publique, membre ou administrateur. Sans classement, elle est réservée aux administrateurs et les tests échouent
 
 Écrire un appel `fetch()` à la main peut sembler plus rapide sur le moment. À trois langages, c'est ainsi que les clients se désynchronisent silencieusement du serveur — et le bug ne se manifeste qu'en production.
 
