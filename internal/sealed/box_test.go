@@ -72,3 +72,33 @@ func TestParseKey(t *testing.T) {
 	_, err = sealed.NewBox([]byte("trop court"))
 	assert.Error(t, err)
 }
+
+// Pendant une rotation (#209), la clé précédente ouvre encore les anciens
+// chiffrés, mais tout nouveau chiffré l'est avec la nouvelle clé.
+func TestBox_ClePrecedente(t *testing.T) {
+	oldKey := bytes.Repeat([]byte{7}, sealed.KeySize)
+	newKey := bytes.Repeat([]byte{9}, sealed.KeySize)
+	old := newBox(t, 7)
+	ct, err := old.Seal("deployment.variables", []byte("valeurs"))
+	require.NoError(t, err)
+
+	both, err := sealed.NewBox(newKey, oldKey)
+	require.NoError(t, err)
+	plain, err := both.Open("deployment.variables", ct)
+	require.NoError(t, err, "l'ancien chiffré reste lisible")
+	assert.Equal(t, "valeurs", string(plain))
+
+	fresh, err := both.Seal("deployment.variables", []byte("valeurs"))
+	require.NoError(t, err)
+	_, err = old.Open("deployment.variables", fresh)
+	require.ErrorIs(t, err, sealed.ErrUnreadable, "le nouveau chiffré l'est avec la nouvelle clé seulement")
+	plain, err = newBox(t, 9).Open("deployment.variables", fresh)
+	require.NoError(t, err)
+	assert.Equal(t, "valeurs", string(plain))
+
+	_, err = both.Open("mail_settings.password", ct)
+	require.ErrorIs(t, err, sealed.ErrUnreadable, "l'usage reste lié au chiffré, quelle que soit la clé")
+
+	_, err = sealed.NewBox(newKey, []byte("courte"))
+	require.Error(t, err)
+}
