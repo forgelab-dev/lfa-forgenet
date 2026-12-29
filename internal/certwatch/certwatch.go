@@ -3,8 +3,8 @@
 // Caddy renouvelle seul les certificats, mais un renouvellement qui échoue
 // (DNS changé, port 80 fermé, limite de Let's Encrypt) laisse le certificat
 // expirer sans que personne le sache. Chaque jour, le Watcher lit la date
-// d'expiration servie pour chaque domaine et prévient à 14 jours, puis à
-// 3 jours, et une fois expiré.
+// d'expiration servie pour chaque domaine et prévient quand il ne reste qu'un
+// sixième de la durée du certificat, puis un trentième, et une fois expiré.
 package certwatch
 
 import (
@@ -20,13 +20,34 @@ import (
 	"github.com/rs/zerolog"
 )
 
-// Seuils de l'alerte. Caddy renouvelle à un tiers de la durée restante
-// (30 jours pour un certificat de 90) : à 14 jours, plusieurs essais ont déjà
-// échoué.
+// Seuils de l'alerte, en part de la durée du certificat : « bientôt » quand il
+// en reste un sixième, « urgent » quand il en reste un trentième. Caddy
+// renouvelle quand il reste un tiers : au premier seuil, il essaie déjà depuis
+// la moitié de ce temps. Les seuils suivent la durée parce que Let's Encrypt la
+// raccourcit (90, puis 64 et 45 jours, et 6 jours en option) : pour 90 jours,
+// 15 jours et 3 jours ; pour 45, 7,5 jours et 1,5 jour ; pour 6, 1 jour et
+// 4,8 heures.
 const (
-	SoonBefore   = 14 * 24 * time.Hour
-	UrgentBefore = 3 * 24 * time.Hour
+	SoonShare   = 6
+	UrgentShare = 30
 )
+
+// defaultLifetime sert quand le certificat ne donne pas de durée lisible.
+const defaultLifetime = 90 * 24 * time.Hour
+
+// Validity est la période de validité d'un certificat.
+type Validity struct {
+	NotBefore time.Time
+	NotAfter  time.Time
+}
+
+// Lifetime est la durée du certificat, 90 jours si elle est illisible.
+func (v Validity) Lifetime() time.Duration {
+	if d := v.NotAfter.Sub(v.NotBefore); d > 0 {
+		return d
+	}
+	return defaultLifetime
+}
 
 // Level est l'état d'un certificat, du plus calme au plus grave.
 type Level int
@@ -39,15 +60,17 @@ const (
 	Expired
 )
 
-// LevelAt classe un certificat qui expire à notAfter.
-func LevelAt(now, notAfter time.Time) Level {
-	left := notAfter.Sub(now)
+// LevelAt classe un certificat selon le temps qui lui reste, rapporté à sa
+// durée.
+func LevelAt(now time.Time, v Validity) Level {
+	left := v.NotAfter.Sub(now)
+	lifetime := v.Lifetime()
 	switch {
 	case left <= 0:
 		return Expired
-	case left <= UrgentBefore:
+	case left <= lifetime/UrgentShare:
 		return Urgent
-	case left <= SoonBefore:
+	case left <= lifetime/SoonShare:
 		return Soon
 	default:
 		return OK
@@ -95,9 +118,9 @@ func inDays(d time.Duration) string {
 // Hosts donne les noms de domaine servis par Caddy.
 type Hosts func(ctx context.Context) ([]string, error)
 
-// Prober lit la date d'expiration du certificat servi pour un nom.
+// Prober lit la période de validité du certificat servi pour un nom.
 type Prober interface {
-	NotAfter(ctx context.Context, host string) (time.Time, error)
+	Validity(ctx context.Context, host string) (Validity, error)
 }
 
 // Failures donne, par nom de domaine, la raison du dernier échec de
@@ -168,21 +191,28 @@ func (w *Watcher) Check(ctx context.Context) []Alert {
 	var reasons map[string]string
 	var sent []Alert
 	for _, host := range hosts {
-		notAfter, err := w.probe.NotAfter(ctx, host)
+		v, err := w.probe.Validity(ctx, host)
 		if ctx.Err() != nil {
 			return sent
 		}
-		if w.readFailed(host, err) {
+		if err != nil {
+			if w.startsFailing(host) {
+				if reasons == nil {
+					reasons = w.reasons(ctx, now)
+				}
+				w.logUnreadable(host, err, reasons[host])
+			}
 			continue
 		}
-		level := LevelAt(now, notAfter)
+		w.readable(host)
+		level := LevelAt(now, v)
 		if !w.crossed(host, level) {
 			continue
 		}
 		if reasons == nil {
 			reasons = w.reasons(ctx, now)
 		}
-		a := Alert{Host: host, NotAfter: notAfter, Level: level, Reason: reasons[host], now: now}
+		a := Alert{Host: host, NotAfter: v.NotAfter, Level: level, Reason: reasons[host], now: now}
 		w.notify.Notify(ctx, a)
 		sent = append(sent, a)
 	}
@@ -190,23 +220,38 @@ func (w *Watcher) Check(ctx context.Context) []Alert {
 	return sent
 }
 
-// readFailed journalise une lecture impossible au premier échec et au retour.
-// Un Caddy arrêté relève de l'alerte de panne (#169), pas de celle-ci.
-func (w *Watcher) readFailed(host string, err error) bool {
+// startsFailing note que la lecture échoue pour host, et dit si c'est nouveau :
+// on ne journalise qu'au changement d'état. Un Caddy arrêté relève de l'alerte
+// de panne (#169), pas de celle-ci.
+func (w *Watcher) startsFailing(host string) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if err != nil {
-		if !w.failing[host] {
-			w.logger.Warn().Err(err).Str("domaine", host).Msg("certificat illisible")
-		}
-		w.failing[host] = true
-		return true
+	if w.failing[host] {
+		return false
 	}
+	w.failing[host] = true
+	return true
+}
+
+// logUnreadable journalise une lecture impossible. Le cas le plus courant est
+// un premier certificat jamais obtenu, par exemple un DNS qui ne pointe pas
+// encore vers le serveur : Caddy en a laissé la raison dans ses journaux.
+func (w *Watcher) logUnreadable(host string, err error, reason string) {
+	ev := w.logger.Warn().Err(err).Str("domaine", host)
+	if reason != "" {
+		ev = ev.Str("raison", reason)
+	}
+	ev.Msg("certificat illisible")
+}
+
+// readable note que la lecture réussit de nouveau pour host.
+func (w *Watcher) readable(host string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	if w.failing[host] {
 		w.logger.Info().Str("domaine", host).Msg("certificat de nouveau lisible")
 		delete(w.failing, host)
 	}
-	return false
 }
 
 // crossed dit si level dépasse le dernier seuil signalé pour host, et le note.
@@ -314,8 +359,8 @@ type TLSProbe struct {
 // ErrNoCertificate indique que Caddy n'a servi aucun certificat pour ce nom.
 var ErrNoCertificate = errors.New("aucun certificat servi pour ce nom")
 
-// NotAfter renvoie la fin de validité du certificat servi pour host.
-func (p TLSProbe) NotAfter(ctx context.Context, host string) (time.Time, error) {
+// Validity renvoie la période de validité du certificat servi pour host.
+func (p TLSProbe) Validity(ctx context.Context, host string) (Validity, error) {
 	timeout := p.Timeout
 	if timeout <= 0 {
 		timeout = 10 * time.Second
@@ -334,18 +379,18 @@ func (p TLSProbe) NotAfter(ctx context.Context, host string) (time.Time, error) 
 	defer cancel()
 	conn, err := d.DialContext(ctx, "tcp", p.Address)
 	if err != nil {
-		return time.Time{}, err
+		return Validity{}, err
 	}
 	defer func() { _ = conn.Close() }()
 	certs := conn.(*tls.Conn).ConnectionState().PeerCertificates
 	if len(certs) == 0 {
-		return time.Time{}, ErrNoCertificate
+		return Validity{}, ErrNoCertificate
 	}
 	leaf := certs[0]
 	// Sans certificat pour ce nom, Caddy peut en servir un autre : sa date ne
 	// dirait rien de ce domaine.
 	if err := leaf.VerifyHostname(host); err != nil {
-		return time.Time{}, fmt.Errorf("%w : %v", ErrNoCertificate, err)
+		return Validity{}, fmt.Errorf("%w : %v", ErrNoCertificate, err)
 	}
-	return leaf.NotAfter, nil
+	return Validity{NotBefore: leaf.NotBefore, NotAfter: leaf.NotAfter}, nil
 }

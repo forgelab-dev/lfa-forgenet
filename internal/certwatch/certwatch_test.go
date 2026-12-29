@@ -1,6 +1,7 @@
 package certwatch
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -23,14 +24,15 @@ import (
 
 var day = 24 * time.Hour
 
+// fakeProbe sert des certificats de 90 jours, qui expirent à la date donnée.
 type fakeProbe map[string]time.Time
 
-func (f fakeProbe) NotAfter(_ context.Context, host string) (time.Time, error) {
+func (f fakeProbe) Validity(_ context.Context, host string) (Validity, error) {
 	t, ok := f[host]
 	if !ok {
-		return time.Time{}, errors.New("connexion refusée")
+		return Validity{}, errors.New("remote error: tls: internal error")
 	}
-	return t, nil
+	return Validity{NotBefore: t.Add(-90 * day), NotAfter: t}, nil
 }
 
 type fakeFailures struct {
@@ -66,22 +68,69 @@ func newWatcher(hosts Hosts, probe Prober, failures Failures, now *time.Time) (*
 	return w, rec
 }
 
-func TestLevelAt(t *testing.T) {
+func TestLevelAtFollowsTheLifetime(t *testing.T) {
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
-	cases := map[time.Duration]Level{
-		60 * day:           OK,
-		14*day + time.Hour: OK,
-		14 * day:           Soon,
-		4 * day:            Soon,
-		3 * day:            Urgent,
-		time.Hour:          Urgent,
-		0:                  Expired,
-		-day:               Expired,
+	cases := []struct {
+		lifetime, left time.Duration
+		want           Level
+	}{
+		// 90 jours : 15 jours, puis 3 jours.
+		{90 * day, 60 * day, OK},
+		{90 * day, 15*day + time.Hour, OK},
+		{90 * day, 15 * day, Soon},
+		{90 * day, 4 * day, Soon},
+		{90 * day, 3 * day, Urgent},
+		{90 * day, time.Hour, Urgent},
+		{90 * day, 0, Expired},
+		{90 * day, -day, Expired},
+		// 45 jours : Caddy renouvelle à 15 jours, l'alerte attend 7,5 jours.
+		{45 * day, 14 * day, OK},
+		{45 * day, 7*day + 13*time.Hour, OK},
+		{45 * day, 7*day + 12*time.Hour, Soon},
+		{45 * day, 2 * day, Soon},
+		{45 * day, 36 * time.Hour, Urgent},
+		// 6 jours : un certificat neuf est calme, 1 jour puis 4,8 heures.
+		{6 * day, 6 * day, OK},
+		{6 * day, day + time.Minute, OK},
+		{6 * day, day, Soon},
+		{6 * day, 5 * time.Hour, Soon},
+		{6 * day, 4*time.Hour + 48*time.Minute, Urgent},
+		{6 * day, 0, Expired},
+		// Durée illisible : on compte comme pour 90 jours.
+		{0, 15 * day, Soon},
+		{0, 16 * day, OK},
 	}
-	for left, want := range cases {
-		assert.Equal(t, want, LevelAt(now, now.Add(left)), "reste %s", left)
+	for _, c := range cases {
+		notAfter := now.Add(c.left)
+		v := Validity{NotBefore: notAfter.Add(-c.lifetime), NotAfter: notAfter}
+		assert.Equal(t, c.want, LevelAt(now, v), "durée %s, reste %s", c.lifetime, c.left)
 	}
 }
+
+func TestShortCertificatesAlertOnlyWhenRenewalLags(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	var v Validity
+	probe := probeFunc(func(string) (Validity, error) { return v, nil })
+	w, rec := newWatcher(staticHosts("court.example"), probe, nil, &now)
+
+	// Renouvelé chaque fois à mi-vie, comme Caddy le fait pour 6 jours : jamais d'alerte.
+	for i := 0; i < 10; i++ {
+		v = Validity{NotBefore: now, NotAfter: now.Add(6 * day)}
+		w.Check(context.Background())
+		now = now.Add(3 * day)
+	}
+	assert.Empty(t, rec.alerts)
+
+	// Sans renouvellement, on prévient à 1 jour.
+	v = Validity{NotBefore: now.Add(-5 * day), NotAfter: now.Add(day)}
+	sent := w.Check(context.Background())
+	require.Len(t, sent, 1)
+	assert.Equal(t, Soon, sent[0].Level)
+}
+
+type probeFunc func(host string) (Validity, error)
+
+func (f probeFunc) Validity(_ context.Context, host string) (Validity, error) { return f(host) }
 
 func TestCheckAlertsOncePerThreshold(t *testing.T) {
 	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
@@ -151,6 +200,53 @@ func TestCheckSkipsUnreadableCertificates(t *testing.T) {
 	require.Len(t, sent, 1)
 	assert.Equal(t, "proche.example", sent[0].Host)
 	assert.True(t, w.failing["absent.example"])
+}
+
+func TestUnreadableCertificateGivesTheReasonOnce(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	failures := &fakeFailures{reasons: map[string]string{"nouveau.example": Explain("urn:ietf:params:acme:error:dns")}}
+	var logs bytes.Buffer
+	ready := false
+	probe := probeFunc(func(string) (Validity, error) {
+		if !ready {
+			return Validity{}, errors.New("remote error: tls: internal error")
+		}
+		return Validity{NotBefore: now, NotAfter: now.Add(90 * day)}, nil
+	})
+	w := New(staticHosts("nouveau.example"), probe, failures, &recorder{}, zerolog.New(&logs))
+	w.now = func() time.Time { return now }
+
+	w.Check(context.Background())
+	line := logs.String()
+	assert.Contains(t, line, "certificat illisible")
+	assert.Contains(t, line, `"domaine":"nouveau.example"`)
+	assert.Contains(t, line, `"raison":"`+Explain("urn:ietf:params:acme:error:dns"))
+
+	// Toujours illisible le lendemain : rien de plus dans le journal.
+	logs.Reset()
+	now = now.Add(day)
+	w.Check(context.Background())
+	assert.Empty(t, logs.String())
+
+	// Le certificat arrive : une ligne, puis de nouveau la raison si ça recasse.
+	ready = true
+	w.Check(context.Background())
+	assert.Contains(t, logs.String(), "certificat de nouveau lisible")
+	logs.Reset()
+	ready = false
+	w.Check(context.Background())
+	assert.Contains(t, logs.String(), `"raison":`)
+}
+
+func TestUnreadableCertificateWithoutKnownReason(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	var logs bytes.Buffer
+	w := New(staticHosts("absent.example"), fakeProbe{}, &fakeFailures{}, &recorder{}, zerolog.New(&logs))
+	w.now = func() time.Time { return now }
+
+	w.Check(context.Background())
+	assert.Contains(t, logs.String(), "certificat illisible")
+	assert.NotContains(t, logs.String(), "raison")
 }
 
 func TestCheckForgetsRemovedDomains(t *testing.T) {
@@ -244,16 +340,19 @@ func TestTLSProbeReadsTheServedCertificate(t *testing.T) {
 	for name, notAfter := range cases {
 		t.Run(name, func(t *testing.T) {
 			addr := serveCert(t, notAfter.Truncate(time.Second), "a.example")
-			got, err := TLSProbe{Address: addr, Timeout: 2 * time.Second}.NotAfter(context.Background(), "a.example")
+			got, err := TLSProbe{Address: addr, Timeout: 2 * time.Second}.Validity(context.Background(), "a.example")
 			require.NoError(t, err)
-			assert.True(t, got.Equal(notAfter.Truncate(time.Second)), "lu %s, attendu %s", got, notAfter)
+			want := notAfter.Truncate(time.Second)
+			assert.True(t, got.NotAfter.Equal(want), "lu %s, attendu %s", got.NotAfter, want)
+			assert.True(t, got.NotBefore.Equal(want.Add(-90*day)), "début lu %s", got.NotBefore)
+			assert.Equal(t, 90*day, got.Lifetime())
 		})
 	}
 }
 
 func TestTLSProbeRejectsACertificateForAnotherName(t *testing.T) {
 	addr := serveCert(t, time.Now().Add(60*day), "autre.example")
-	_, err := TLSProbe{Address: addr, Timeout: 2 * time.Second}.NotAfter(context.Background(), "a.example")
+	_, err := TLSProbe{Address: addr, Timeout: 2 * time.Second}.Validity(context.Background(), "a.example")
 	require.ErrorIs(t, err, ErrNoCertificate)
 }
 
@@ -262,7 +361,7 @@ func TestTLSProbeUnreachable(t *testing.T) {
 	require.NoError(t, err)
 	addr := ln.Addr().String()
 	require.NoError(t, ln.Close())
-	_, err = TLSProbe{Address: addr, Timeout: time.Second}.NotAfter(context.Background(), "a.example")
+	_, err = TLSProbe{Address: addr, Timeout: time.Second}.Validity(context.Background(), "a.example")
 	require.Error(t, err)
 	assert.False(t, strings.Contains(err.Error(), "a.example") && errors.Is(err, ErrNoCertificate))
 }
