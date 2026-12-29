@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 
 	"github.com/rs/zerolog"
@@ -19,6 +21,7 @@ import (
 	"github.com/forgelab-dev/lfa-forgenet/internal/audit"
 	"github.com/forgelab-dev/lfa-forgenet/internal/auth"
 	"github.com/forgelab-dev/lfa-forgenet/internal/backup"
+	"github.com/forgelab-dev/lfa-forgenet/internal/certwatch"
 	"github.com/forgelab-dev/lfa-forgenet/internal/config"
 	"github.com/forgelab-dev/lfa-forgenet/internal/deploy"
 	"github.com/forgelab-dev/lfa-forgenet/internal/domains"
@@ -335,6 +338,10 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 		// Réconcilie Caddy, le réseau et les conteneurs au démarrage, et
 		// recommence tant que Caddy ou Docker ne répondent pas.
 		servers = append(servers, server{name: "domaines", transport: domainService})
+		// Prévient avant qu'un certificat expire faute de renouvellement (#233).
+		if w := newCertWatcher(cfg, db, engine, logger); w != nil {
+			servers = append(servers, server{name: "certificats", transport: w})
+		}
 	}
 	// Rebranche les bases sur leur réseau interne au démarrage, et retire le
 	// réseau d'une stack disparue (ADR-0018).
@@ -350,6 +357,43 @@ func runServer(ctx context.Context, cfg *config.Config) error {
 
 	logger.Info().Msg("serveurs arrêtés proprement")
 	return nil
+}
+
+// newCertWatcher prépare la vérification quotidienne des certificats, ou
+// renvoie nil quand Caddy les signe lui-même pour les essais : ils ne vivent
+// que quelques heures et se renouvellent sans Let's Encrypt.
+func newCertWatcher(cfg *config.Config, db store.Store, engine *docker.Engine, logger zerolog.Logger) *certwatch.Watcher {
+	if cfg.Proxy.LocalCerts {
+		return nil
+	}
+	host := "127.0.0.1"
+	if cfg.Proxy.CaddyContainer != "" {
+		host = cfg.Proxy.CaddyContainer
+	}
+	port := cfg.Proxy.HTTPSPort
+	if port == 0 {
+		port = 443
+	}
+	hosts := func(ctx context.Context) ([]string, error) {
+		list, err := db.Domains().ListDomains(ctx, "")
+		if err != nil {
+			return nil, err
+		}
+		names := make([]string, 0, len(list)+1)
+		if cfg.Proxy.DashboardHost != "" {
+			names = append(names, cfg.Proxy.DashboardHost)
+		}
+		for _, d := range list {
+			names = append(names, d.Host)
+		}
+		return names, nil
+	}
+	var failures certwatch.Failures
+	if cfg.Proxy.CaddyContainer != "" {
+		failures = certwatch.CaddyLogs{Reader: engine, Container: cfg.Proxy.CaddyContainer}
+	}
+	probe := certwatch.TLSProbe{Address: net.JoinHostPort(host, strconv.Itoa(port))}
+	return certwatch.New(hosts, probe, failures, certwatch.LogNotifier{Logger: logger}, logger)
 }
 
 // newDomainService prépare le service des domaines, ou renvoie nil quand le
