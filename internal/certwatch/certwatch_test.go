@@ -128,6 +128,50 @@ func TestShortCertificatesAlertOnlyWhenRenewalLags(t *testing.T) {
 	assert.Equal(t, Soon, sent[0].Level)
 }
 
+func TestNextCheckFollowsTheShortestCertificate(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	lifetimes := map[string]time.Duration{"long.example": 90 * day}
+	probe := probeFunc(func(host string) (Validity, error) {
+		d, ok := lifetimes[host]
+		if !ok {
+			return Validity{}, errors.New("remote error: tls: internal error")
+		}
+		return Validity{NotBefore: now, NotAfter: now.Add(d)}, nil
+	})
+	w, _ := newWatcher(staticHosts("long.example", "court.example", "bizarre.example"), probe, nil, &now)
+
+	assert.Equal(t, day, w.next(), "avant toute vérification")
+	w.Check(context.Background())
+	assert.Equal(t, day, w.next(), "90 jours, et un certificat illisible ne compte pas")
+
+	lifetimes["court.example"] = 6 * day
+	w.Check(context.Background())
+	assert.Equal(t, 6*day/30, w.next(), "6 jours : toutes les 4,8 heures")
+
+	lifetimes["bizarre.example"] = 10 * time.Hour
+	w.Check(context.Background())
+	assert.Equal(t, time.Hour, w.next(), "jamais moins d'une heure")
+}
+
+func TestUnrenewedShortCertificateGetsBothAlertsInTime(t *testing.T) {
+	now := time.Date(2027, 1, 1, 12, 0, 0, 0, time.UTC)
+	v := Validity{NotBefore: now, NotAfter: now.Add(6 * day)}
+	probe := probeFunc(func(string) (Validity, error) { return v, nil })
+	w, rec := newWatcher(staticHosts("court.example"), probe, nil, &now)
+
+	// Jamais renouvelé, vérifié au rythme que donne next.
+	for now.Before(v.NotAfter.Add(day)) {
+		w.Check(context.Background())
+		now = now.Add(w.next())
+	}
+	require.Len(t, rec.alerts, 3)
+	assert.Equal(t, Soon, rec.alerts[0].Level)
+	assert.Greater(t, rec.alerts[0].NotAfter.Sub(rec.alerts[0].now), 19*time.Hour, "« bientôt » prévient près d'un jour avant")
+	assert.Equal(t, Urgent, rec.alerts[1].Level)
+	assert.Greater(t, rec.alerts[1].NotAfter.Sub(rec.alerts[1].now), time.Duration(0), "« urgent » arrive avant l'expiration")
+	assert.Equal(t, Expired, rec.alerts[2].Level)
+}
+
 type probeFunc func(host string) (Validity, error)
 
 func (f probeFunc) Validity(_ context.Context, host string) (Validity, error) { return f(host) }
