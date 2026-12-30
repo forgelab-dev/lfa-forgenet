@@ -1,0 +1,9 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Signaler une faille de sécurité / Report a security vulnerability
+    url: https://github.com/forgelab-dev/lfa-forgenet/blob/main/SECURITY.md
+    about: Consultez SECURITY.md pour un signalement privé / See SECURITY.md for private reporting instructions.
+
+  - name: Questions et discussions / Questions and discussions
+    url: https://github.com/forgelab-dev/lfa-forgenet/discussions
+    about: Posez vos questions et échangez avec la communauté / Ask questions and discuss with the community.
