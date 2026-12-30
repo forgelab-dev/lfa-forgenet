@@ -26,7 +26,9 @@ import (
 // la moitié de ce temps. Les seuils suivent la durée parce que Let's Encrypt la
 // raccourcit (90, puis 64 et 45 jours, et 6 jours en option) : pour 90 jours,
 // 15 jours et 3 jours ; pour 45, 7,5 jours et 1,5 jour ; pour 6, 1 jour et
-// 4,8 heures.
+// 4,8 heures. La vérification suit : elle revient au moins une fois par
+// trentième de la durée du plus court certificat vu, pour ne pas sauter le
+// seuil « urgent » d'un certificat de 6 jours.
 const (
 	SoonShare   = 6
 	UrgentShare = 30
@@ -34,6 +36,10 @@ const (
 
 // defaultLifetime sert quand le certificat ne donne pas de durée lisible.
 const defaultLifetime = 90 * 24 * time.Hour
+
+// minInterval borne l'écart entre deux vérifications, pour un certificat
+// anormalement court.
+const minInterval = time.Hour
 
 // Validity est la période de validité d'un certificat.
 type Validity struct {
@@ -147,7 +153,8 @@ func (n LogNotifier) Notify(_ context.Context, a Alert) {
 	ev.Str("domaine", a.Host).Time("expire", a.NotAfter).Msg(a.Message())
 }
 
-// Watcher vérifie les certificats chaque jour.
+// Watcher vérifie les certificats chaque jour, plus souvent pour un certificat
+// court.
 type Watcher struct {
 	hosts    Hosts
 	probe    Prober
@@ -161,6 +168,7 @@ type Watcher struct {
 	mu       sync.Mutex
 	notified map[string]Level // dernier seuil signalé, par domaine
 	failing  map[string]bool  // domaines dont la lecture échoue, pour ne journaliser qu'au changement
+	shortest time.Duration    // durée du plus court certificat lu à la dernière vérification
 	cancel   context.CancelFunc
 	stopped  bool
 	done     chan struct{}
@@ -190,6 +198,7 @@ func (w *Watcher) Check(ctx context.Context) []Alert {
 
 	var reasons map[string]string
 	var sent []Alert
+	var shortest time.Duration
 	for _, host := range hosts {
 		v, err := w.probe.Validity(ctx, host)
 		if ctx.Err() != nil {
@@ -205,6 +214,9 @@ func (w *Watcher) Check(ctx context.Context) []Alert {
 			continue
 		}
 		w.readable(host)
+		if d := v.Lifetime(); shortest == 0 || d < shortest {
+			shortest = d
+		}
 		level := LevelAt(now, v)
 		if !w.crossed(host, level) {
 			continue
@@ -217,7 +229,23 @@ func (w *Watcher) Check(ctx context.Context) []Alert {
 		sent = append(sent, a)
 	}
 	w.forget(hosts)
+	w.mu.Lock()
+	w.shortest = shortest
+	w.mu.Unlock()
 	return sent
+}
+
+// next est l'écart jusqu'à la vérification suivante : un jour, ou un trentième
+// du plus court certificat lu s'il est plus petit, jamais moins d'une heure.
+func (w *Watcher) next() time.Duration {
+	w.mu.Lock()
+	shortest := w.shortest
+	w.mu.Unlock()
+	d := w.interval
+	if shortest > 0 && shortest/UrgentShare < d {
+		d = max(shortest/UrgentShare, minInterval)
+	}
+	return d
 }
 
 // startsFailing note que la lecture échoue pour host, et dit si c'est nouveau :
@@ -303,7 +331,7 @@ func (w *Watcher) reasons(ctx context.Context, now time.Time) map[string]string 
 	return r
 }
 
-// Start vérifie une minute après le démarrage, puis chaque jour, jusqu'à
+// Start vérifie une minute après le démarrage, puis à l'écart donné par next, jusqu'à
 // Shutdown. Il bloque, comme les autres tâches de fond du serveur.
 func (w *Watcher) Start() error {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -326,7 +354,7 @@ func (w *Watcher) Start() error {
 			return nil
 		case <-timer.C:
 			w.Check(ctx)
-			timer.Reset(w.interval)
+			timer.Reset(w.next())
 		}
 	}
 }
