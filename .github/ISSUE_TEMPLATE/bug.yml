@@ -1,0 +1,66 @@
+name: Bug
+description: Signaler un problème rencontré avec ForgeNet.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de signaler ce problème. Décrivez ce que vous avez fait et ce qui s'est passé.
+
+        **Attention :** avant de publier, retirez des journaux toute information sensible : mots de passe, jetons, clés, adresses IP publiques et données personnelles.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version de ForgeNet
+      description: Indiquez la version affichée par `forgenet version`.
+      placeholder: "Ex. : 0.18.0"
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: Système et environnement
+      description: Système d'exploitation, architecture (amd64 ou arm64), version de Docker, etc.
+      placeholder: "Ex. : Debian 12, amd64, Docker 28..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes pour reproduire le problème
+      description: Décrivez les étapes dans l'ordre pour permettre à une autre personne de reproduire le problème.
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Comportement attendu
+      description: Qu'auriez-vous dû obtenir ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Comportement constaté
+      description: Que s'est-il réellement passé ?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Journaux de ForgeNet
+      description: Si la commande est disponible dans votre installation, joignez la sortie de `forgenet logs`. Retirez toute information sensible avant de publier.
+      render: shell
+    validations:
+      required: false

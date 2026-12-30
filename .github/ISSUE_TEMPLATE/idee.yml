@@ -1,0 +1,44 @@
+name: Idée
+description: Proposer une amélioration ou une nouvelle fonctionnalité pour ForgeNet.
+title: "[Idée] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Merci de partager votre idée. Commencez par expliquer le problème ou le besoin avant de proposer une solution.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Quel problème souhaitez-vous résoudre ?
+      description: Expliquez la difficulté rencontrée, le besoin ou la situation actuelle.
+      placeholder: |
+        Aujourd'hui, lorsque...
+        Cela pose problème parce que...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Quelle solution proposez-vous ?
+      description: Décrivez votre idée si vous avez déjà une piste. Vous pouvez laisser ce champ vide.
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Autres solutions envisagées
+      description: Avez-vous pensé à d'autres façons de répondre à ce besoin ?
+    validations:
+      required: false
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Contexte complémentaire
+      description: Ajoutez des exemples, des cas d'utilisation ou toute information utile.
+    validations:
+      required: false
