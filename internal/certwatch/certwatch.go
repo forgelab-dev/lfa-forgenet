@@ -38,7 +38,7 @@ const (
 const defaultLifetime = 90 * 24 * time.Hour
 
 // minInterval borne l'écart entre deux vérifications, pour un certificat
-// anormalement court.
+// anormalement court. Les tests le raccourcissent par le champ minGap.
 const minInterval = time.Hour
 
 // Validity est la période de validité d'un certificat.
@@ -161,6 +161,7 @@ type Watcher struct {
 	failures Failures // nil : pas de raison donnée
 	notify   Notifier
 	interval time.Duration
+	minGap   time.Duration // minInterval, sauf en test
 	first    time.Duration
 	now      func() time.Time
 	logger   zerolog.Logger
@@ -178,7 +179,7 @@ type Watcher struct {
 func New(hosts Hosts, probe Prober, failures Failures, notify Notifier, logger zerolog.Logger) *Watcher {
 	return &Watcher{
 		hosts: hosts, probe: probe, failures: failures, notify: notify,
-		interval: 24 * time.Hour, first: time.Minute, now: time.Now,
+		interval: 24 * time.Hour, minGap: minInterval, first: time.Minute, now: time.Now,
 		logger:   logger.With().Str("component", "certwatch").Logger(),
 		notified: map[string]Level{}, failing: map[string]bool{},
 	}
@@ -243,7 +244,7 @@ func (w *Watcher) next() time.Duration {
 	w.mu.Unlock()
 	d := w.interval
 	if shortest > 0 && shortest/UrgentShare < d {
-		d = max(shortest/UrgentShare, minInterval)
+		d = max(shortest/UrgentShare, w.minGap)
 	}
 	return d
 }

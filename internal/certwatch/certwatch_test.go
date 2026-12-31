@@ -14,6 +14,7 @@ import (
 	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -330,6 +331,26 @@ func TestStartAndShutdown(t *testing.T) {
 		defer rec.mu.Unlock()
 		return len(rec.alerts) == 1
 	}, time.Second, 5*time.Millisecond)
+	require.NoError(t, w.Shutdown(context.Background()))
+	require.NoError(t, <-done)
+}
+
+func TestStartChecksAgainSoonerForAShortCertificate(t *testing.T) {
+	// Un certificat de 150 ms : son trentième, 5 ms, est l'écart que next() donne.
+	var checks atomic.Int32
+	probe := probeFunc(func(string) (Validity, error) {
+		checks.Add(1)
+		now := time.Now()
+		return Validity{NotBefore: now, NotAfter: now.Add(150 * time.Millisecond)}, nil
+	})
+	w := New(staticHosts("court.example"), probe, nil, &recorder{}, zerolog.Nop())
+	w.first = time.Millisecond
+	w.minGap = time.Millisecond
+
+	done := make(chan error, 1)
+	go func() { done <- w.Start() }()
+	require.Eventually(t, func() bool { return checks.Load() >= 3 }, time.Second, time.Millisecond,
+		"Start doit attendre next(), pas l'intervalle d'un jour")
 	require.NoError(t, w.Shutdown(context.Background()))
 	require.NoError(t, <-done)
 }
