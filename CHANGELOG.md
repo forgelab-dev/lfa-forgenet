@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.19.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.18.0...v0.19.0) (2027-01-01)
+
+
+### Fonctionnalités
+
+* add bilingual contribution templates ([9f45669](https://github.com/forgelab-dev/lfa-forgenet/commit/9f4566975b5fb287fedf2710dc609652f3d75bcc))
+* **alertes:** prévenir avant qu'un certificat HTTPS expire ([1f5fd74](https://github.com/forgelab-dev/lfa-forgenet/commit/1f5fd74fb8c5fa20f0952f5c2845f22a9282cc43))
+
+
+### Corrections
+
+* **alertes:** des seuils qui suivent la durée du certificat, et la raison d'un premier certificat jamais obtenu ([66d81e8](https://github.com/forgelab-dev/lfa-forgenet/commit/66d81e8fc1e940aaa5381d0084652959c4c6745e))
+* **alertes:** vérifier plus souvent quand un certificat est court ([03be7fe](https://github.com/forgelab-dev/lfa-forgenet/commit/03be7fee49142d16bd858d8e347d3a1c0206350f))
+* **web:** forcer minimatch 11.0.25 au moins (GHSA-p9q2-3w37-w9wr) ([8ca3ab9](https://github.com/forgelab-dev/lfa-forgenet/commit/8ca3ab987d34d00f33bd49892821e1ecde88e79a))
+* **web:** semver 7.8.6 (GHSA-rfgr-cjwv-66j6) ([d702882](https://github.com/forgelab-dev/lfa-forgenet/commit/d70288208a4bdc9f93616f8f6a3aee61ff40f41a))
+
+
+### Refactorisation
+
+* move marketplace templates to issue 178 ([bc6b38b](https://github.com/forgelab-dev/lfa-forgenet/commit/bc6b38bd2009cbbb4d09f0e9c9d91814d732f6f6))
+
 ## [0.18.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.17.0...v0.18.0) (2026-12-26)
 
 
