@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.1](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.19.0...v0.19.1) (2027-01-01)
+
+
+### Corrections
+
+* **telemetrie:** ws 8.23.4 (GHSA-w7p6-25gg-jppr, GHSA-25qv-j4h4-x525) ([6f0c225](https://github.com/forgelab-dev/lfa-forgenet/commit/6f0c22532568d17d5740890f9b0ffa60608beec0))
+
 ## [0.19.0](https://github.com/forgelab-dev/lfa-forgenet/compare/v0.18.0...v0.19.0) (2027-01-01)
 
 
