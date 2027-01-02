@@ -160,7 +160,7 @@ Automated checks and human review serve different purposes. The following checkl
 
 - [ ] `go test ./templates/` passes.
 
-This command checks the manifest, Compose configuration, icon and file structure.
+This command checks the manifest, Compose configuration, icon and file structure. It also applies the rules described above in the `manifest.yaml` and `docker-compose.yml` sections. There is no need to manually recheck those same items.
 
 ### Image and version
 

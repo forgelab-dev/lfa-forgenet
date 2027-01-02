@@ -198,7 +198,7 @@ Les contrôles automatisés et la revue humaine sont complémentaires. Cette che
 
 - [ ] `go test ./templates/` passe.
 
-Cette commande vérifie notamment le manifeste, la configuration Compose, l'icône et la structure des fichiers.
+Cette commande vérifie notamment le manifeste, la configuration Compose, l'icône et la structure des fichiers. Elle applique également les règles décrites plus haut dans les sections consacrées à `manifest.yaml` et `docker-compose.yml`. Il n'est donc pas nécessaire de revérifier manuellement ces mêmes points.
 
 ### Image et version
 
