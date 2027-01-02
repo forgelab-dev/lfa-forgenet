@@ -151,3 +151,55 @@ Validation does not replace a real test, which is performed in two steps.
 2. **Installation from the dashboard** (recommended, if you can run ForgeNet on your machine). Start `forgenet-server` with `FORGENET_MARKETPLACE_DIR="$PWD/templates"` (an absolute path): it reads your directory instead of the built-in catalog. Open the dashboard's Marketplace page, where your template should appear, and install it as an administrator would: fill in the variables form, note that generated secrets are displayed only once, then monitor deployment until the application is healthy. Directories starting with `_` remain excluded, and the server refuses to start if a manifest or icon is invalid.
 
 Attach a screenshot of each test you performed to the pull request.
+
+## Marketplace review checklist
+
+Automated checks and human review serve different purposes. The following checklist complements CI validation with practical checks of the service and its documentation.
+
+### Automated checks (CI)
+
+- [ ] `go test ./templates/` passes.
+
+This command checks the manifest, Compose configuration, icon and file structure. It also applies the rules described above in the `manifest.yaml` and `docker-compose.yml` sections. There is no need to manually recheck those same items.
+
+### Image and version
+
+- [ ] The image comes from the official project or a recognized maintainer.
+- [ ] The image is maintained and the selected version is available.
+- [ ] Linux AMD64 and ARM64 architectures are supported, or any limitations are clearly documented.
+- [ ] The manifest version matches the version actually deployed.
+
+### Configuration and security
+
+- [ ] The health check verifies that the service is actually operational, not merely that the container is running.
+- [ ] Credentials and secrets are handled correctly; authentication is enabled when the service is accessible to other applications.
+- [ ] The ports declared in the manifest and network access are necessary and documented.
+- [ ] The service shuts down gracefully and can restart without errors.
+- [ ] Memory usage remains reasonable under the expected operating conditions.
+
+### Data and persistence
+
+- [ ] Volumes preserve all data required by the service.
+- [ ] Important data is still present after the container is restarted.
+- [ ] Any data stored outside volumes is identified and documented.
+- [ ] Backup and recovery requirements are explained where relevant.
+
+### Documentation and compliance
+
+- [ ] The README clearly explains initial configuration and how to connect from another application.
+- [ ] Documented ports, variables, credentials and paths match the actual configuration.
+- [ ] The software license and the image distribution terms have been checked and are compatible with the intended use.
+- [ ] Known limitations and any required manual operations are documented.
+
+### Verification evidence
+
+- [ ] Service startup and health status have been checked.
+- [ ] The service has been restarted and data persistence has been verified.
+- [ ] Dashboard installation tests are described, when possible.
+- [ ] Screenshots or other relevant evidence are attached to the pull request.
+
+**For each item that could not be verified or does not apply, state this explicitly and explain why in the pull request description.**
+
+## Contributing to the Marketplace
+
+To submit a new template or update an existing one, create a branch on your fork, push your changes, then open the comparison with `forgelab-dev:main`. Add `?quick_pull=1&template=marketplace.md` to the URL to load the Marketplace pull request template.

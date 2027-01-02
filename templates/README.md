@@ -189,3 +189,55 @@ dossiers en `_` restent écartés, et le serveur refuse de démarrer si un
 manifeste ou une icône est invalide.
 
 Joignez à la pull request une capture de chaque essai réalisé.
+
+## Checklist de qualité du Marketplace
+
+Les contrôles automatisés et la revue humaine sont complémentaires. Cette checklist rassemble les vérifications à effectuer avant de soumettre une pull request.
+
+### Contrôles automatisés (CI)
+
+- [ ] `go test ./templates/` passe.
+
+Cette commande vérifie notamment le manifeste, la configuration Compose, l'icône et la structure des fichiers. Elle applique également les règles décrites plus haut dans les sections consacrées à `manifest.yaml` et `docker-compose.yml`. Il n'est donc pas nécessaire de revérifier manuellement ces mêmes points.
+
+### Image et version
+
+- [ ] L'image provient du projet officiel ou d'un mainteneur reconnu.
+- [ ] L'image est maintenue et la version choisie est disponible.
+- [ ] Les architectures Linux AMD64 et ARM64 sont prises en charge, ou les limitations sont clairement indiquées.
+- [ ] La version du manifeste correspond à celle réellement déployée.
+
+### Configuration et sécurité
+
+- [ ] Le healthcheck vérifie réellement que le service est opérationnel, et pas seulement que le conteneur est démarré.
+- [ ] Les identifiants et secrets sont correctement gérés ; l'authentification est activée lorsque le service est accessible par d'autres applications.
+- [ ] Les ports déclarés dans le manifeste et les accès réseau sont nécessaires et documentés.
+- [ ] Le service s'arrête proprement et peut redémarrer sans erreur.
+- [ ] La consommation mémoire reste raisonnable dans les conditions d'utilisation prévues.
+
+### Données et persistance
+
+- [ ] Les volumes conservent toutes les données nécessaires au fonctionnement du service.
+- [ ] Les données importantes sont toujours présentes après un redémarrage du conteneur.
+- [ ] Les éventuelles données stockées en dehors des volumes sont identifiées et documentées.
+- [ ] Les besoins de sauvegarde et de restauration sont expliqués lorsque cela est pertinent.
+
+### Documentation et conformité
+
+- [ ] Le README explique clairement la configuration initiale et la connexion depuis une autre application.
+- [ ] Les ports, variables, identifiants et chemins indiqués correspondent à la configuration réelle.
+- [ ] La licence du logiciel et les conditions de distribution de l'image sont vérifiées et compatibles avec l'usage prévu.
+- [ ] Les limites connues et les éventuelles opérations manuelles sont documentées.
+
+### Preuves de vérification
+
+- [ ] Le démarrage et l'état de santé du service ont été vérifiés.
+- [ ] Un redémarrage a été effectué et la persistance des données contrôlée.
+- [ ] Les tests réalisés depuis le dashboard sont décrits, lorsqu'ils sont possibles.
+- [ ] Les captures d'écran ou autres preuves utiles sont jointes à la pull request.
+
+**Pour chaque point non vérifié ou non applicable, indiquez-le explicitement et expliquez pourquoi dans la description de la pull request.**
+
+## Contribuer au Marketplace
+
+Pour proposer un nouveau template ou modifier un template existant, créez une branche sur votre fork, poussez vos modifications, puis ouvrez la comparaison avec `forgelab-dev:main`. Ajoutez `?quick_pull=1&template=marketplace.md` à l'URL pour charger le modèle de pull request Marketplace.
